@@ -46,7 +46,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 
 ## Requisitos
 
-- **Node.js 18+** e **ffmpeg**. No Windows, o instalador baixa os dois via `winget` se faltarem.
+- **Node.js 20+** e **ffmpeg**. No Windows, o instalador baixa os dois via `winget` se faltarem.
 - **API Repeteco** acessível, com a arena cadastrada e as quadras com câmeras ativas.
 
 ## Configuração (`config.json`)
@@ -114,6 +114,26 @@ Saída esperada:
 ```
 A última linha é a chave do vídeo no R2. O armazenamento é privado: o app obtém o link temporário pelo backend (`GET /api/replays/:id`).
 Para testar sem DVR, cadastre na API câmeras com `identificador = 'test'`.
+
+## Testes
+
+```powershell
+npm test
+```
+
+Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exige Node 20 ou superior. Os testes ficam em `tests/` e não precisam de API, DVR nem câmeras: `fetch`, `Api` e `Recorder` são substituídos por dublês, e cada teste usa uma pasta temporária própria. Eles cobrem:
+
+- leitura do `config.json` (`codigo_arena`, limites de tempo, BOM);
+- cliente da API: formato de erro, token e quais erros são definitivos;
+- buffer: nome dos pedaços, início preciso, limpeza e pedaços em uso;
+- seleção dos pedaços que formam os 30 s do replay;
+- fila local: persistência, ordenação e descarte dos antigos;
+- clique (debounce, quadra desconhecida), configuração com a API fora do ar e cache por arena;
+- envio: sucesso, erro definitivo com descarte no backend, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
+- trava de instância única, `ffmpeg` órfão e PID reaproveitado;
+- servidor HTTP local e porta ocupada.
+
+O teste do `ffmpeg` órfão é pulado se o `ffmpeg` não estiver no `PATH`.
 
 ## Instalar no PC da arena
 
