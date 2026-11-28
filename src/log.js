@@ -19,6 +19,11 @@ function ts() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/** Grava o que estiver pendente no arquivo de log (usar antes de process.exit). */
+export function closeLog() {
+  return new Promise((resolve) => (stream ? stream.end(resolve) : resolve()));
+}
+
 export function log(...args) {
   const line = `${ts()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
   console.log(line);

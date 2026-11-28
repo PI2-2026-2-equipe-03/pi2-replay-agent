@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { log } from './log.js';
+import { trackChild, untrackChild } from './instance.js';
 
 const SEG_RE = /^(\d{8})-(\d{6})\.ts$/;
 
@@ -40,7 +41,7 @@ export class Recorder {
   start() {
     fs.mkdirSync(this.dir, { recursive: true });
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
-    for (const s of this.segments()) fs.rmSync(s.path, { force: true });
+    for (const s of this.segments()) this.removeSegment(s.path);
     this.cleanupTimer = setInterval(() => this.cleanup(), 5000);
     this.backoff = 1000;
     this.quickFails = 0;
@@ -87,6 +88,7 @@ export class Recorder {
     const p = spawn(this.cfg.ffmpeg, this.args(), { stdio: ['ignore', out, out], windowsHide: true });
     this.proc = p;
     this.running = true;
+    trackChild(p.pid);
     log(`[${this.cam.name}] gravando buffer de ${describeSource(this.cam.source)}`);
 
     clearInterval(this.watchTimer);
@@ -101,6 +103,7 @@ export class Recorder {
 
     const onEnd = (why) => {
       if (this.proc !== p) return;
+      untrackChild(p.pid);
       fs.closeSync(out);
       clearInterval(this.watchTimer);
       this.running = false;
@@ -167,7 +170,20 @@ export class Recorder {
 
   cleanup() {
     const limit = Date.now() - this.cfg.buffer_seconds * 1000;
-    for (const s of this.segments()) if (s.start.getTime() < limit) fs.rmSync(s.path, { force: true });
+    for (const s of this.segments()) if (s.start.getTime() < limit) this.removeSegment(s.path);
+  }
+
+  /** No Windows, um pedaço aberto por outro processo não pode ser apagado: mantém e avisa uma vez. */
+  removeSegment(file) {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (e) {
+      if (e.code !== 'EPERM' && e.code !== 'EBUSY') throw e;
+      if (!this.busyWarned) {
+        this.busyWarned = true;
+        log(`[${this.cam.name}] pedaço em uso por outro processo, mantido no buffer: ${path.basename(file)} (${e.code})`);
+      }
+    }
   }
 
   status() {

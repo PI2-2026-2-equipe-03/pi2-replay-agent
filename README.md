@@ -96,6 +96,8 @@ copy config.example.json config.json
 notepad config.json
 node src\index.js
 ```
+Se o agente já estiver instalado neste PC, a tarefa **ReplayAgent** ocupa a porta 8080 e o agente do terminal encerra com "porta 8080 em uso". Para testar mesmo assim, pare a tarefa antes (`schtasks /End /TN ReplayAgent`, como administrador) ou use outro `listen_port` no `config.json` do repositório. Lembre que, com as duas instâncias rodando, cada câmera recebe duas conexões RTSP. Não rode o `index.js` de dentro de `C:\ReplayAgent` com a tarefa ativa: o agente recusa a segunda instância na mesma pasta `data`.
+
 Abra o painel em **http://localhost:8080** e espere cerca de 30 s para o buffer encher. Em outro terminal, simule o botão:
 ```powershell
 node src\button.js 1                     # um clique na quadra 1
@@ -139,7 +141,7 @@ Comandos úteis:
 ```powershell
 schtasks /Query /TN ReplayAgent /V /FO LIST                      # estado da tarefa
 schtasks /End /TN ReplayAgent; schtasks /Run /TN ReplayAgent     # reiniciar o agente
-Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait    # log ao vivo
+Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait -Encoding UTF8   # log ao vivo
 ```
 
 ## Logs
@@ -162,6 +164,10 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 | `ffmpeg` cai ou trava | É reiniciado em cerca de 1 s |
 | PC reinicia | A tarefa sobe no boot e os envios pendentes são retomados |
 | Clique repetido | Responde `429` durante o `debounce_seconds` |
+| Porta já em uso (ex.: outro agente rodando) | O agente encerra com "porta 8080 em uso; outro agente já está rodando?" e não inicia as câmeras |
+| Outro agente usando o mesmo `data_dir` | O agente encerra com "outro agente (PID N) já está rodando nesta pasta". A trava fica em `data\agent.lock` |
+| Agente encerrado à força (ex.: `schtasks /End`) | Os `ffmpeg` dele podem continuar vivos. O próximo agente encontra a trava abandonada e encerra esses `ffmpeg` antes de começar |
+| Pedaço do buffer em uso por outro processo | Fica no buffer, com um aviso no log, em vez de impedir a inicialização |
 
 ## Endpoints
 
