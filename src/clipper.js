@@ -23,6 +23,17 @@ function runFfmpeg(bin, args, timeoutMs = 60000) {
 }
 
 /**
+ * Pedaços do buffer que cobrem [start, end]. Se o buffer ainda está enchendo, o início
+ * é adiantado para o primeiro pedaço disponível.
+ * @returns {{chosen: Array<{path:string, start:Date}>, start: Date}}
+ */
+export function selectSegments(segs, start, end, segMs) {
+  const chosen = segs.filter((s) => s.start <= end && s.start.getTime() + segMs + 1000 >= start.getTime());
+  if (!chosen.length) throw new Error('nenhum pedaço cobre o intervalo solicitado');
+  return { chosen, start: chosen[0].start > start ? chosen[0].start : start };
+}
+
+/**
  * Gera o vídeo dos `clipSeconds` ANTERIORES a `pressedAt`.
  * @returns {Promise<{video:string, thumb:string|null, start:Date, end:Date, segments:number}>}
  */
@@ -41,11 +52,9 @@ export async function makeClip({ cfg, recorder, pressedAt, id }) {
   }
 
   // 2) Pedaços que cobrem [start, end].
-  const chosen = recorder
-    .segments()
-    .filter((s) => s.start <= end && s.start.getTime() + segMs + 1000 >= start.getTime());
-  if (!chosen.length) throw new Error('nenhum pedaço cobre o intervalo solicitado');
-  if (chosen[0].start > start) start = chosen[0].start; // buffer ainda enchendo
+  const selected = selectSegments(recorder.segments(), start, end, segMs);
+  const chosen = selected.chosen;
+  start = selected.start;
 
   const outDir = path.join(cfg.data_dir, 'clips');
   fs.mkdirSync(outDir, { recursive: true });

@@ -8,7 +8,8 @@ import { trackChild, untrackChild } from './instance.js';
 
 const SEG_RE = /^(\d{8})-(\d{6})\.ts$/;
 
-function parseSegName(name) {
+/** Início do pedaço a partir do nome AAAAMMDD-HHMMSS.ts (hora local), ou null se não for um pedaço. */
+export function parseSegName(name) {
   const m = SEG_RE.exec(name);
   if (!m) return null;
   const [d, t] = [m[1], m[2]];
