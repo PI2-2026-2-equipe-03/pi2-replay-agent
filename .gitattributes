@@ -1,0 +1,13 @@
+# Normaliza quebras de linha: LF no repositório e na cópia de trabalho, independente do sistema
+* text=auto eol=lf
+
+# Scripts do Windows precisam de CRLF (o cmd.exe pode interpretar errado arquivos .cmd com LF)
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binários
+*.exe binary
+*.mp4 binary
+*.jpg binary
+*.png binary
