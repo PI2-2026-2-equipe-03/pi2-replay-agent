@@ -1,8 +1,8 @@
 {
-  "api_url": "http://localhost:3100",
-  "agent_token": "MESMO_VALOR_DO_AGENT_TOKEN_NO_.env_DO_SERVIDOR",
+  "api_url": "http://localhost:3000",
+  "agent_token": "TOKEN_GERADO_PARA_A_ARENA",
   "id_arena": "UUID_DA_ARENA",
-  "dvr_rtsp_template": "rtsp://usuario:senha@192.168.1.108:554/cam/realmonitor?channel={canal}&subtype=0",
+  "dvr_rtsp_template": "rtsp://usuario:senha@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0",
 
   "listen_port": 8080,
   "data_dir": "./data",

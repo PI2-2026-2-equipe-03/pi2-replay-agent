@@ -55,15 +55,15 @@ Copie `config.example.json` para `config.json` e preencha:
 
 | Campo | Padrão | Descrição |
 |---|---|---|
-| `api_url` | — | Endereço da API Repeteco (ex.: `http://localhost:3100`) |
-| `agent_token` | — | Token do agente; o mesmo `AGENT_TOKEN` configurado na API |
+| `api_url` | — | Endereço do pi2-backend (ex.: `https://<URL do pi2-backend>` ou `http://localhost:3000` em teste) |
+| `agent_token` | — | Token da arena, exibido uma única vez ao ser gerado no backend (veja [Token do agente](#token-do-agente)) |
 | `id_arena` | — | Arena que este PC atende |
-| `dvr_rtsp_template` | — | Endereço RTSP do DVR, com `{canal}` no lugar do número do canal. Ex.: `rtsp://u:s@192.168.1.108:554/cam/realmonitor?channel={canal}&subtype=0` |
+| `dvr_rtsp_template` | — | Endereço RTSP do DVR, com `{canal}` no lugar do número do canal. Ex.: `rtsp://u:s@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0` |
 | `listen_port` | 8080 | Porta do painel e do endpoint do botão |
 | `clip_seconds` | 30 | Duração do replay (antes do clique) |
 | `segment_seconds` / `buffer_seconds` | 2 / 120 | Tamanho de cada pedaço / quanto vídeo manter no buffer |
 | `latency_compensation_seconds` | 0 | Compensa o atraso do RTSP (≈1–2 s com DVR real) |
-| `debounce_seconds` | 10 | Ignora cliques repetidos na mesma quadra por esse tempo |
+| `debounce_seconds` | 10 | Ignora cliques repetidos na mesma quadra por esse tempo. Mantenha igual ao intervalo mínimo entre replays da quadra no backend (10 s): com um valor menor, o botão recebe `202` para um clique que o backend vai recusar |
 | `stall_seconds` | 10 | Reinicia o `ffmpeg` se não surgir pedaço novo nesse tempo |
 | `test_overlay` | true | Mostra relógio na imagem das câmeras de teste |
 | `keep_local_clips` | false | Mantém uma cópia local dos clipes depois do envio |
@@ -77,10 +77,19 @@ Copie `config.example.json` para `config.json` e preencha:
 | `file:C:/videos/jogo.mp4` | Arquivo em loop |
 | `rtsp://…` | Endereço RTSP explícito |
 
+### Token do agente
+
+Cada arena tem o próprio token. O backend guarda só o hash dele, por isso o token aparece **uma única vez**, no momento em que é gerado. Gere de uma destas formas:
+
+- pelo administrador, em `POST /api/arenas/<id_arena>/agent-token`;
+- no terminal do pi2-backend: `npm run agent:token -- <id_arena>`.
+
+Gerar um token novo desativa os anteriores da arena. Depois disso, atualize o `agent_token` no `config.json` e reinicie o agente.
+
 ## Executar localmente (teste)
 
 ```powershell
-cd agent-node
+cd pi2-replay-agent
 copy config.example.json config.json
 notepad config.json
 node src\index.js
@@ -97,13 +106,14 @@ Saída esperada:
 ● 11:01:12 clique na quadra 1 -> replay 20261115-110112-62e6e5
 ✔ pronto em 3.7s · 30.0s de vídeo
   id_replay: 59ab7c68-…
-  http://localhost:3100/media/replays/<id_arena>/<id_quadra>/2026/11/15/<id_replay>.mp4
+  replays/<id_arena>/<id_quadra>/2026/11/15/<id_replay>.mp4
 ```
+A última linha é a chave do vídeo no R2. O armazenamento é privado: o app obtém o link temporário pelo backend (`GET /api/replays/:id`).
 Para testar sem DVR, cadastre na API câmeras com `identificador = 'test'`.
 
 ## Instalar no PC da arena
 
-Com o `config.json` preenchido, dê **duplo clique em `install.cmd`** e confirme o aviso do Windows (UAC). Também é possível rodar manualmente, no PowerShell como Administrador dentro de `agent-node`:
+Com o `config.json` preenchido, dê **duplo clique em `install.cmd`** e confirme o aviso do Windows (UAC). Também é possível rodar manualmente, no PowerShell como Administrador dentro de `pi2-replay-agent`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 ```
@@ -178,4 +188,3 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 
 - Quadras ou câmeras novas só são lidas quando o agente reinicia.
 - O botão usa HTTP na rede local; MQTT está previsto para uma próxima fase.
-- A autenticação usa um token compartilhado; em produção, o ideal é um token por arena.

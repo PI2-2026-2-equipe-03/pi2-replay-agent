@@ -10,7 +10,7 @@ const DEFAULTS = {
   api_url: 'http://localhost:3000',
   agent_token: '',
   id_arena: '',
-  dvr_rtsp_template: '', // ex.: rtsp://u:s@192.168.1.108:554/cam/realmonitor?channel={canal}&subtype=0
+  dvr_rtsp_template: '', // ex.: rtsp://u:s@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0
 
   listen_port: 8080,
   data_dir: './data',
@@ -19,7 +19,7 @@ const DEFAULTS = {
   buffer_seconds: 120,
   clip_seconds: 30,
   latency_compensation_seconds: 0,
-  debounce_seconds: 10,
+  debounce_seconds: 10, // igual ao intervalo mínimo entre replays da quadra no backend
   stall_seconds: 10,
   test_overlay: true,
   keep_local_clips: false,

@@ -1,7 +1,7 @@
 ﻿# Repeteco · instala o agente de replay no PC da arena.
 #
-# Uso: duplo clique em Instalar.cmd (pede permissão de administrador sozinho), ou
-#   PowerShell como Administrador, dentro da pasta agent-node:
+# Uso: duplo clique em install.cmd (pede permissão de administrador sozinho), ou
+#   PowerShell como Administrador, dentro da pasta pi2-replay-agent:
 #   powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 #   powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -Modo Atualizar     # sem perguntas
 #
@@ -200,7 +200,7 @@ Ok "Executando como Administrador"
 
 $origemCheia = (Resolve-Path -LiteralPath $Origem).Path.TrimEnd('\')
 if ($origemCheia -eq $Destino.TrimEnd('\')) {
-  Falha "O instalador está rodando de dentro de $Destino. Execute a partir da pasta agent-node original."
+  Falha "O instalador está rodando de dentro de $Destino. Execute a partir da pasta pi2-replay-agent original."
 }
 
 Progresso 0.3 "procurando instalação anterior"
