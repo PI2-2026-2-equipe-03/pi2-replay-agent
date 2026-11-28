@@ -6,11 +6,11 @@ import { initLog, log } from './log.js';
 import { Agent } from './agent.js';
 import { startServer } from './server.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const argIdx = process.argv.indexOf('--config');
 const cfg = loadConfig(argIdx > 0 ? process.argv[argIdx + 1] : undefined);
 initLog(path.join(cfg.data_dir, 'logs'));
-log(`repeteco-replay-agent ${VERSION} (node ${process.version}, ${process.platform}) · API ${cfg.api_url} · arena ${cfg.id_arena}`);
+log(`repeteco-replay-agent ${VERSION} (node ${process.version}, ${process.platform}) · API ${cfg.api_url} · arena ${cfg.codigo_arena}`);
 
 execFile(cfg.ffmpeg, ['-version'], { windowsHide: true }, (err, out) => {
   if (err) log(`ATENÇÃO: ffmpeg não encontrado (${cfg.ffmpeg}): ${err.message}`);

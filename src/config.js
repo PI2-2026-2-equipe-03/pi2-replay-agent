@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// Mesmo formato gerado pelo backend: alfabeto de 32 caracteres, sem os ambíguos 0, O, 1 e I.
+const ARENA_CODE = /^ARENA-[2-9A-HJ-NP-Z]{4}$/;
+
 const DEFAULTS = {
   // Modo API (obrigatório): quadras/câmeras vêm do servidor; replays vão para o banco.
   api_url: 'http://localhost:3000',
   agent_token: '',
-  id_arena: '',
+  codigo_arena: '', // ex.: ARENA-7K3P (identifica a arena; quem autentica é o agent_token)
   dvr_rtsp_template: '', // ex.: rtsp://u:s@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0
 
   listen_port: 8080,
@@ -33,8 +36,15 @@ export function loadConfig(file) {
   const raw = fs.readFileSync(cfgPath, 'utf8').replace(/^﻿/, ''); // remove BOM do Notepad
   const cfg = { ...DEFAULTS, ...JSON.parse(raw) };
 
-  if (!cfg.api_url || !cfg.agent_token || !cfg.id_arena) {
-    throw new Error('config.json: preencha api_url, agent_token e id_arena');
+  if ('id_arena' in cfg && !cfg.codigo_arena) {
+    throw new Error('config.json: o campo id_arena foi substituído por codigo_arena (ex.: "ARENA-7K3P"), devolvido pelo backend junto com o token');
+  }
+  if (!cfg.api_url || !cfg.agent_token || !cfg.codigo_arena) {
+    throw new Error('config.json: preencha api_url, agent_token e codigo_arena');
+  }
+  cfg.codigo_arena = String(cfg.codigo_arena).trim().toUpperCase();
+  if (!ARENA_CODE.test(cfg.codigo_arena)) {
+    throw new Error(`config.json: codigo_arena "${cfg.codigo_arena}" inválido; use o formato ARENA-XXXX (letras e números, sem 0, O, 1 e I)`);
   }
   cfg.api_url = cfg.api_url.replace(/\/$/, '');
   cfg.segment_seconds = Math.max(1, Number(cfg.segment_seconds));

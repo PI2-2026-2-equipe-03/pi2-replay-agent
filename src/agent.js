@@ -33,21 +33,31 @@ export class Agent {
         const rc = await this.api.config();
         fs.mkdirSync(this.cfg.data_dir, { recursive: true });
         fs.writeFileSync(cache, JSON.stringify(rc, null, 2));
-        log(`configuração recebida da API: arena "${rc.arena.nome}", ${rc.quadras.length} quadra(s)`);
+        log(`configuração recebida da API: arena "${rc.arena.nome}" (${rc.arena.codigo_arena}), ${rc.quadras.length} quadra(s)`);
         return rc;
       } catch (e) {
         if (e instanceof ApiError && e.permanent) {
-          throw new Error(`API recusou a configuração da arena ${this.cfg.id_arena}: ${e.message}`);
+          throw new Error(`API recusou a configuração da arena ${this.cfg.codigo_arena}: ${e.message}`);
         }
-        if (fs.existsSync(cache)) {
+        const cached = this.readCachedConfig(cache);
+        if (cached) {
           log(`API indisponível (${e.message}); usando a última configuração salva`);
-          return JSON.parse(fs.readFileSync(cache, 'utf8'));
+          return cached;
         }
         this.state = `aguardando a API (${e.message})`;
         log(`API indisponível (${e.message}); nova tentativa em 10s (tentativa ${attempt})`);
         await sleep(10000);
       }
     }
+  }
+
+  /** Cache salvo só vale para a arena do config.json (caches sem codigo_arena são de versões anteriores). */
+  readCachedConfig(cache) {
+    if (!fs.existsSync(cache)) return null;
+    const rc = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    if (rc.arena?.codigo_arena === this.cfg.codigo_arena) return rc;
+    log(`configuração salva ignorada: é de outra arena (${rc.arena?.codigo_arena ?? 'sem código'}), não de ${this.cfg.codigo_arena}`);
+    return null;
   }
 
   resolveSource(id) {
