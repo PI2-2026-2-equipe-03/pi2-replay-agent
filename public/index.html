@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repeteco · Simulador</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e7e9ee; --mut:#8b93a5; --ok:#3ecf8e; --warn:#f5a524; --err:#f04f5e; --acc:#4f8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:19px; margin:0; } h2 { font-size:15px; margin:28px 0 12px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  main { padding:0 28px 40px; max-width:1200px; }
+  .mut { color:var(--mut); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:7px; background:var(--err); }
+  .dot.ok { background:var(--ok); }
+  button { width:100%; margin-top:14px; padding:14px; border:0; border-radius:10px; background:var(--err); color:#fff; font-weight:700; font-size:15px; cursor:pointer; letter-spacing:.02em; }
+  button:active { transform:scale(.98); } button:disabled { opacity:.5; cursor:default; }
+  .msg { min-height:18px; margin-top:8px; font-size:13px; }
+  .replays { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:14px; }
+  video { width:100%; border-radius:8px; background:#000; aspect-ratio:16/9; margin-top:10px; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); }
+  .b-enviado { color:var(--ok); border-color:var(--ok); } .b-erro { color:var(--err); border-color:var(--err); }
+  .b-processando, .b-pendente { color:var(--warn); border-color:var(--warn); }
+  code { font-size:12px; color:var(--mut); word-break:break-all; }
+  .empty { color:var(--mut); padding:20px; border:1px dashed var(--line); border-radius:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Repeteco <span class="mut">· arena</span></h1>
+  <span class="mut" id="meta">carregando…</span>
+</header>
+<main>
+  <h2>Quadras (buffer ao vivo)</h2>
+  <div class="grid" id="cams"></div>
+  <h2>Replays gerados</h2>
+  <div class="replays" id="replays"></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR') : '–';
+const msgs = {};
+let rendered = '';
+
+async function press(q) {
+  msgs[q] = 'enviando…'; drawMsgs();
+  try {
+    const r = await fetch('/api/replay?quadra=' + encodeURIComponent(q), { method: 'POST' });
+    const j = await r.json();
+    msgs[q] = r.ok ? `✔ replay ${j.id} criado às ${fmt(j.pressed_at)}` : `✖ ${j.error?.message}`;
+  } catch (e) { msgs[q] = '✖ ' + e; }
+  drawMsgs(); refresh();
+}
+function drawMsgs() { for (const q in msgs) { const el = document.getElementById('msg-' + q); if (el) el.textContent = msgs[q]; } }
+
+async function refresh() {
+  try {
+    const [st, reps] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/replays').then(r => r.json())]);
+    $('#meta').textContent = (st.estado && st.estado !== 'ok' ? `⚠ ${st.estado} · ` : '') + `arena: ${st.arena || '–'} · API: ${st.destino} · janela: ${st.clip_seconds}s antes do clique`;
+    const cams = $('#cams');
+    if (!cams.children.length && st.cameras.length) {
+      cams.innerHTML = st.cameras.map(c => `
+        <div class="card">
+          <div class="row"><strong><span class="dot" id="dot-${c.quadra}"></span>${c.name}</strong></div>
+          <div><code>${c.quadra}</code></div>
+          <div class="mut" id="info-${c.quadra}"></div>
+          <button onclick="press('${c.quadra}')">● REPLAY</button>
+          <div class="msg mut" id="msg-${c.quadra}"></div>
+        </div>`).join('');
+    }
+    for (const c of st.cameras) {
+      const ok = c.running && c.last_segment_age_seconds < 6;
+      document.getElementById('dot-' + c.quadra).className = 'dot' + (ok ? ' ok' : '');
+      document.getElementById('info-' + c.quadra).innerHTML =
+        `${ok ? 'gravando' : 'parado'} · ${c.segments} pedaços no buffer · reinícios: ${c.restarts}` +
+        (c.last_error ? `<br><code>${c.last_error}</code>` : '') + `<br><code>${c.source}</code>`;
+    }
+    drawMsgs();
+
+    const key = JSON.stringify(reps.map(r => [r.id, r.status]));
+    if (key === rendered) return;
+    rendered = key;
+    $('#replays').innerHTML = reps.length ? reps.map(r => `
+      <div class="card">
+        <div class="row"><strong>${r.quadra_nome || r.quadra}</strong><span class="badge b-${r.status}">${r.status}</span></div>
+        <div class="mut">clique às ${fmt(r.pressed_at)} · trecho ${fmt(r.clip_start)} → ${fmt(r.clip_end)}${r.duration_s ? ` · ${r.duration_s.toFixed(1)}s` : ''}${r.size_bytes ? ` · ${(r.size_bytes/1048576).toFixed(1)} MB` : ''}</div>
+        ${r.video_url ? `<video controls preload="metadata" poster="${r.thumb_url || ''}" src="${r.video_url}"></video>
+          <div style="margin-top:8px"><code>${r.id_replay ? 'id_replay: ' + r.id_replay + '<br>' : ''}arquivo_url: ${r.video_url}</code></div>` : ''}
+        ${r.error ? `<div style="margin-top:8px"><code>${r.error}</code></div>` : ''}
+      </div>`).join('') : '<div class="empty">Nenhum replay ainda. Aperte ● REPLAY numa quadra (o buffer precisa de ~30 s para encher).</div>';
+  } catch (e) { $('#meta').textContent = 'agente offline: ' + e; }
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

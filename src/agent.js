@@ -1,0 +1,271 @@
+// Núcleo do agente: buffers por quadra, clique → recorte → fila → envio via API.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Recorder } from './recorder.js';
+import { makeClip } from './clipper.js';
+import { Api, ApiError } from './api.js';
+import { Queue } from './queue.js';
+import { log } from './log.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class Agent {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this.api = new Api(cfg);
+    this.queue = new Queue(path.join(cfg.data_dir, 'db', 'replays.json'));
+    this.recorders = new Map(); // id_quadra -> Recorder
+    this.order = [];
+    this.arenaName = '';
+    this.state = 'iniciando';
+    this.lastPress = new Map();
+    this.uploading = false;
+    this.pending = [];
+    this.attempts = new Map();
+  }
+
+  /** Carrega quadras/câmeras da API (com cache local se a API estiver fora). */
+  async loadConfig() {
+    const cache = path.join(this.cfg.data_dir, 'remote-config.json');
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const rc = await this.api.config();
+        fs.mkdirSync(this.cfg.data_dir, { recursive: true });
+        fs.writeFileSync(cache, JSON.stringify(rc, null, 2));
+        log(`configuração recebida da API: arena "${rc.arena.nome}", ${rc.quadras.length} quadra(s)`);
+        return rc;
+      } catch (e) {
+        if (e instanceof ApiError && e.permanent) {
+          throw new Error(`API recusou a configuração da arena ${this.cfg.id_arena}: ${e.message}`);
+        }
+        if (fs.existsSync(cache)) {
+          log(`API indisponível (${e.message}); usando a última configuração salva`);
+          return JSON.parse(fs.readFileSync(cache, 'utf8'));
+        }
+        this.state = `aguardando a API (${e.message})`;
+        log(`API indisponível (${e.message}); nova tentativa em 10s (tentativa ${attempt})`);
+        await sleep(10000);
+      }
+    }
+  }
+
+  resolveSource(id) {
+    id = String(id).trim();
+    if (id === 'test' || id.startsWith('file:') || id.startsWith('rtsp://')) return id;
+    if (/^\d+$/.test(id)) {
+      if (!this.cfg.dvr_rtsp_template) throw new Error(`identificador "${id}" é canal do DVR, mas dvr_rtsp_template não está configurado`);
+      return this.cfg.dvr_rtsp_template.replaceAll('{canal}', id);
+    }
+    throw new Error(`identificador de câmera não reconhecido: "${id}"`);
+  }
+
+  async start() {
+    const rc = await this.loadConfig();
+    this.arenaName = rc.arena.nome;
+    for (const q of rc.quadras) {
+      if (!q.camera) {
+        log(`quadra "${q.nome}" sem câmera ativa: ignorada`);
+        continue;
+      }
+      let source;
+      try {
+        source = this.resolveSource(q.camera.identificador);
+      } catch (e) {
+        log(`quadra "${q.nome}": ${e.message}: ignorada`);
+        continue;
+      }
+      const rec = new Recorder(this.cfg, { quadra: q.id_quadra, name: q.nome, source });
+      this.recorders.set(q.id_quadra, rec);
+      this.order.push(q.id_quadra);
+    }
+    if (!this.order.length) throw new Error('nenhuma quadra com câmera ativa nesta arena');
+    this.order.forEach((q, i) => log(`  quadra ${i + 1}: ${this.recorders.get(q).cam.name} (${q})`));
+    for (const r of this.recorders.values()) r.start();
+
+    // Retoma o que ficou pendente em execuções anteriores.
+    for (const r of this.queue.byStatus('processando')) {
+      this.queue.save({ ...r, status: 'erro', error: 'agente reiniciou durante o recorte' });
+    }
+    for (const r of this.queue.byStatus('pendente')) this.enqueue(r.id);
+    this.state = 'ok';
+  }
+
+  stop() {
+    for (const r of this.recorders.values()) r.stop();
+  }
+
+  name(q) {
+    return this.recorders.get(q)?.cam.name ?? q;
+  }
+
+  /** "1" = primeira quadra; também aceita o id_quadra. */
+  resolve(q) {
+    if (this.recorders.has(q)) return q;
+    const n = Number(q);
+    if (Number.isInteger(n) && n >= 1 && n <= this.order.length) return this.order[n - 1];
+    return null;
+  }
+
+  press(q) {
+    const pressedAt = new Date();
+    const quadra = this.resolve(q);
+    if (!quadra) return { code: 404, body: { error: { code: 'COURT_NOT_FOUND', message: 'Quadra desconhecida' }, quadra: q } };
+    const last = this.lastPress.get(quadra);
+    if (last && pressedAt - last < this.cfg.debounce_seconds * 1000) {
+      return { code: 429, body: { error: { code: 'DEBOUNCED', message: 'Clique ignorado (bloqueio contra cliques repetidos)' }, quadra: q } };
+    }
+    this.lastPress.set(quadra, pressedAt);
+
+    const id = `${fmtId(pressedAt)}-${crypto.randomBytes(3).toString('hex')}`;
+    const r = { id, quadra, pressed_at: pressedAt, status: 'processando' };
+    this.queue.save(r);
+    log(`[${this.name(quadra)}] BOTÃO às ${pressedAt.toLocaleTimeString('pt-BR')}.${String(pressedAt.getMilliseconds()).padStart(3, '0')} -> replay ${id}`);
+    this.process(r).catch((e) => log(`[${this.name(quadra)}] erro inesperado: ${e.stack || e}`));
+    return { code: 202, body: { id, quadra, status: r.status, pressed_at: pressedAt.toISOString() } };
+  }
+
+  async process(r) {
+    try {
+      const res = await makeClip({ cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id });
+      Object.assign(r, {
+        clip_start: res.start,
+        clip_end: res.end,
+        duration_s: (res.end - res.start) / 1000,
+        local_video: res.video,
+        local_thumb: res.thumb,
+        size_bytes: fs.statSync(res.video).size,
+        status: 'pendente',
+      });
+      this.queue.save(r);
+      log(`[${this.name(r.quadra)}] recorte pronto ${r.id} (${r.duration_s.toFixed(1)}s, ${res.segments} pedaços, ${Date.now() - r.pressed_at}ms após o clique)`);
+      this.enqueue(r.id);
+    } catch (e) {
+      this.queue.save({ ...r, status: 'erro', error: e.message });
+      log(`[${this.name(r.quadra)}] erro no recorte ${r.id}: ${e.message}`);
+    }
+  }
+
+  // ---- Fila de envio (um envio por vez; falhas reagendadas sem travar a fila) ----
+
+  enqueue(id) {
+    this.pending.push(id);
+    this.drain();
+  }
+
+  async drain() {
+    if (this.uploading) return;
+    this.uploading = true;
+    try {
+      while (this.pending.length) {
+        const id = this.pending.shift();
+        const r = this.queue.get(id);
+        if (!r || r.status !== 'pendente') continue;
+        try {
+          await this.upload(r);
+          Object.assign(r, { status: 'enviado', error: undefined, uploaded_at: new Date() });
+          this.queue.save(r);
+          this.attempts.delete(id);
+          log(`[${this.name(r.quadra)}] ✔ replay disponível ${r.id} (${Date.now() - r.pressed_at}ms após o clique) ${r.video_url}`);
+          if (!this.cfg.keep_local_clips) {
+            fs.rmSync(r.local_video, { force: true });
+            if (r.local_thumb) fs.rmSync(r.local_thumb, { force: true });
+          }
+        } catch (e) {
+          if (e instanceof ApiError && e.permanent) {
+            this.queue.save({ ...r, status: 'erro', error: e.message });
+            log(`[${this.name(r.quadra)}] ✖ envio de ${r.id} recusado de forma definitiva: ${e.message}`);
+            // Replay já criado no backend: descarta para não ficar 'pendente' até a retenção (best effort).
+            if (r.id_replay) {
+              this.api
+                .discard(r.id_replay, e.message)
+                .then(() => log(`[${this.name(r.quadra)}] replay ${r.id_replay} descartado no backend`))
+                .catch((err) => log(`[${this.name(r.quadra)}] não foi possível descartar ${r.id_replay}: ${err.message}`));
+            }
+            continue;
+          }
+          const n = (this.attempts.get(id) || 0) + 1;
+          this.attempts.set(id, n);
+          const wait = Math.min(n * n, 120);
+          this.queue.save({ ...r, error: `tentativa ${n}: ${e.message}` });
+          log(`[${this.name(r.quadra)}] falha no envio ${r.id} (${e.message}); nova tentativa em ${wait}s`);
+          setTimeout(() => this.enqueue(id), wait * 1000);
+        }
+      }
+    } finally {
+      this.uploading = false;
+    }
+  }
+
+  /** Cria o replay no banco, pede URLs pré-assinadas, envia direto ao armazenamento e confirma. */
+  async upload(r) {
+    if (!r.id_replay) {
+      const rem = await this.api.createReplay(r.quadra, r.pressed_at);
+      r.id_replay = rem.id_replay;
+      this.queue.save(r);
+      log(`[${this.name(r.quadra)}] registrado no banco: id_replay=${rem.id_replay} (${rem.data_geracao} ${rem.hora_geracao}, pendente)`);
+    }
+    let urls;
+    try {
+      urls = await this.api.uploadUrls(r.id_replay);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Já confirmado numa execução anterior?
+        const rem = await this.api.complete(r.id_replay).catch(() => null);
+        if (rem) return this.setUrls(r, rem);
+        throw new ApiError(410, e.message);
+      }
+      throw e;
+    }
+    await this.api.put(urls.video, r.local_video);
+    if (r.local_thumb && fs.existsSync(r.local_thumb)) {
+      await this.api.put(urls.thumb, r.local_thumb).catch((e) => log(`miniatura de ${r.id} não enviada: ${e.message}`));
+    }
+    const rem = await this.api.complete(r.id_replay);
+    this.setUrls(r, rem);
+  }
+
+  setUrls(r, rem) {
+    r.video_url = rem.arquivo_url;
+    r.thumb_url = rem.arquivo_url?.endsWith('.mp4') ? rem.arquivo_url.replace(/\.mp4$/, '.jpg') : undefined;
+  }
+
+  status() {
+    return {
+      agora: new Date().toISOString(),
+      estado: this.state,
+      arena: this.arenaName,
+      modo: 'API',
+      destino: this.cfg.api_url,
+      clip_seconds: this.cfg.clip_seconds,
+      cameras: this.order.map((q) => this.recorders.get(q).status()),
+    };
+  }
+
+  replays(limit = 50) {
+    return this.queue.list(limit).map((r) => this.dto(r));
+  }
+
+  dto(r) {
+    return {
+      id: r.id,
+      id_replay: r.id_replay,
+      quadra: r.quadra,
+      quadra_nome: this.name(r.quadra),
+      pressed_at: r.pressed_at,
+      clip_start: r.clip_start,
+      clip_end: r.clip_end,
+      duration_s: r.duration_s,
+      size_bytes: r.size_bytes,
+      status: r.status,
+      error: r.error,
+      video_url: r.status === 'enviado' ? r.video_url : undefined,
+      thumb_url: r.status === 'enviado' ? r.thumb_url : undefined,
+    };
+  }
+}
+
+function fmtId(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}

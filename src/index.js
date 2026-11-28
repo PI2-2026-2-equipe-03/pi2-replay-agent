@@ -1,0 +1,47 @@
+// Agente de replay: node src/index.js [--config caminho/config.json]
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { loadConfig } from './config.js';
+import { initLog, log } from './log.js';
+import { Agent } from './agent.js';
+import { startServer } from './server.js';
+
+const VERSION = '0.3.0';
+const argIdx = process.argv.indexOf('--config');
+const cfg = loadConfig(argIdx > 0 ? process.argv[argIdx + 1] : undefined);
+initLog(path.join(cfg.data_dir, 'logs'));
+log(`repeteco-replay-agent ${VERSION} (node ${process.version}, ${process.platform}) · API ${cfg.api_url} · arena ${cfg.id_arena}`);
+
+execFile(cfg.ffmpeg, ['-version'], { windowsHide: true }, (err, out) => {
+  if (err) log(`ATENÇÃO: ffmpeg não encontrado (${cfg.ffmpeg}): ${err.message}`);
+  else log(out.split('\n')[0]);
+});
+
+const agent = new Agent(cfg);
+// O painel sobe antes de tudo, para mostrar o estado mesmo se a API estiver fora.
+startServer(agent, cfg.listen_port);
+log(`painel e API local em http://localhost:${cfg.listen_port}  (botão: POST /api/replay?quadra=<n ou id_quadra>)`);
+
+async function boot() {
+  for (;;) {
+    try {
+      await agent.start();
+      return;
+    } catch (e) {
+      agent.state = `erro: ${e.message}`;
+      log(`não foi possível iniciar: ${e.message}. Nova tentativa em 60s.`);
+      await new Promise((r) => setTimeout(r, 60000));
+    }
+  }
+}
+boot();
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    log('encerrando…');
+    agent.stop();
+    setTimeout(() => process.exit(0), 500);
+  });
+}
+process.on('uncaughtException', (e) => log(`erro não tratado: ${e.stack || e}`));
+process.on('unhandledRejection', (e) => log(`promessa rejeitada: ${e?.stack || e}`));

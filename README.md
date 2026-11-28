@@ -1,0 +1,181 @@
+# Repeteco · Agente de Replay
+
+O Repeteco grava continuamente as câmeras das quadras de uma arena. Quando o jogador aperta o botão da quadra, ele recebe **os últimos 30 segundos de jogo** em vídeo, disponível por link em poucos segundos.
+
+Este agente roda no PC da recepção da arena. Ele mantém um buffer de vídeo de cada câmera, recorta o trecho quando o botão é apertado e envia o replay para a API do Repeteco, que registra no banco e guarda o arquivo no armazenamento (Cloudflare R2).
+
+## Como funciona
+
+```
+                     PC da arena (Windows)                                 Nuvem
+              ┌─────────────────────────────────────────┐        ┌──────────────────────────┐
+DVR (RTSP) ──►│ ffmpeg grava pedaços de 2 s (buffer 2 min)│        │ API Repeteco             │──► Postgres
+              │                                           │  HTTPS │  configuração da arena   │
+Botão ───────►│ clique → recorta 30 s → fila → envio      │───────►│  registro do replay      │
+(ESP32, HTTP) └─────────────────────┬─────────────────────┘        │  URLs pré-assinadas      │
+                                    │ upload direto do vídeo       └──────────────────────────┘
+                                    ▼
+                         Armazenamento (R2)
+```
+
+1. **Configuração:** ao iniciar, o agente busca na API as quadras e câmeras da arena (`id_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar.
+2. **Buffer:** para cada câmera, um processo `ffmpeg` grava pedaços `.ts` de 2 s numa pasta própria e mantém só os últimos 2 minutos. Um vigia reinicia o `ffmpeg` se ele cair ou parar de produzir pedaços.
+3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores, sem recodificar.
+4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
+5. **Envio:** o agente cria o replay na API (status `pendente`), recebe URLs pré-assinadas, envia o vídeo e a miniatura direto para o armazenamento e confirma o envio. A partir daí o replay fica `disponivel`.
+
+> O agente usa só a biblioteca padrão do Node.js (sem `npm install`) e o `ffmpeg`. Como não há nenhum executável próprio, ele roda mesmo com o Controle Inteligente de Aplicativos do Windows 11 ativado.
+
+## Estrutura
+
+| Caminho | Conteúdo |
+|---|---|
+| `src/index.js` | Ponto de entrada: carrega a configuração, sobe o painel e inicia o agente |
+| `src/agent.js` | Núcleo: quadras, buffers, clique → recorte → fila → envio |
+| `src/recorder.js` | Buffer circular por câmera (um `ffmpeg` por câmera, com vigia) |
+| `src/clipper.js` | Recorte dos últimos N segundos a partir dos pedaços do buffer |
+| `src/queue.js` | Fila local persistente dos replays |
+| `src/api.js` | Cliente da API Repeteco |
+| `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
+| `src/button.js` | Simulador do botão (linha de comando) |
+| `src/config.js` · `src/log.js` | Configuração e log |
+| `public/index.html` | Painel local (http://localhost:8080) |
+| `windows/` | Instalação como tarefa agendada do Windows |
+| `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
+| `data/` | Gerado em execução: buffer, clipes, fila e logs |
+
+## Requisitos
+
+- **Node.js 18+** e **ffmpeg**. No Windows, o instalador baixa os dois via `winget` se faltarem.
+- **API Repeteco** acessível, com a arena cadastrada e as quadras com câmeras ativas.
+
+## Configuração (`config.json`)
+
+Copie `config.example.json` para `config.json` e preencha:
+
+| Campo | Padrão | Descrição |
+|---|---|---|
+| `api_url` | — | Endereço da API Repeteco (ex.: `http://localhost:3100`) |
+| `agent_token` | — | Token do agente; o mesmo `AGENT_TOKEN` configurado na API |
+| `id_arena` | — | Arena que este PC atende |
+| `dvr_rtsp_template` | — | Endereço RTSP do DVR, com `{canal}` no lugar do número do canal. Ex.: `rtsp://u:s@192.168.1.108:554/cam/realmonitor?channel={canal}&subtype=0` |
+| `listen_port` | 8080 | Porta do painel e do endpoint do botão |
+| `clip_seconds` | 30 | Duração do replay (antes do clique) |
+| `segment_seconds` / `buffer_seconds` | 2 / 120 | Tamanho de cada pedaço / quanto vídeo manter no buffer |
+| `latency_compensation_seconds` | 0 | Compensa o atraso do RTSP (≈1–2 s com DVR real) |
+| `debounce_seconds` | 10 | Ignora cliques repetidos na mesma quadra por esse tempo |
+| `stall_seconds` | 10 | Reinicia o `ffmpeg` se não surgir pedaço novo nesse tempo |
+| `test_overlay` | true | Mostra relógio na imagem das câmeras de teste |
+| `keep_local_clips` | false | Mantém uma cópia local dos clipes depois do envio |
+
+**Origem do vídeo de cada câmera** (campo `identificador` da câmera, cadastrado na API):
+
+| Valor | Origem |
+|---|---|
+| `test` | Vídeo de teste gerado pelo ffmpeg, com relógio na imagem |
+| `1`, `2`, … | Canal do DVR, usando o `dvr_rtsp_template` |
+| `file:C:/videos/jogo.mp4` | Arquivo em loop |
+| `rtsp://…` | Endereço RTSP explícito |
+
+## Executar localmente (teste)
+
+```powershell
+cd agent-node
+copy config.example.json config.json
+notepad config.json
+node src\index.js
+```
+Abra o painel em **http://localhost:8080** e espere cerca de 30 s para o buffer encher. Em outro terminal, simule o botão:
+```powershell
+node src\button.js 1                     # um clique na quadra 1
+node src\button.js                       # interativo: digite o número da quadra
+node src\button.js 2 --every 45 --count 5
+Invoke-RestMethod -Method Post "http://localhost:8080/api/replay?quadra=1"   # mesma chamada do ESP32
+```
+Saída esperada:
+```
+● 11:01:12 clique na quadra 1 -> replay 20261115-110112-62e6e5
+✔ pronto em 3.7s · 30.0s de vídeo
+  id_replay: 59ab7c68-…
+  http://localhost:3100/media/replays/<id_arena>/<id_quadra>/2026/11/15/<id_replay>.mp4
+```
+Para testar sem DVR, cadastre na API câmeras com `identificador = 'test'`.
+
+## Instalar no PC da arena
+
+Com o `config.json` preenchido, dê **duplo clique em `install.cmd`** e confirme o aviso do Windows (UAC). Também é possível rodar manualmente, no PowerShell como Administrador dentro de `agent-node`:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
+```
+
+O instalador:
+1. Verifica se já existe uma instalação (pasta, tarefa, firewall e processos). Se houver, pergunta se deve **[A]tualizar** (mantém `config.json` e `data\`), **[R]einstalar** do zero ou **[C]ancelar**. Para rodar sem perguntas, use `-Modo Atualizar` ou `-Modo Reinstalar`.
+2. Instala o Node.js LTS e o ffmpeg via `winget`, se faltarem.
+3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`).
+4. Desativa a suspensão e a hibernação na tomada.
+5. Libera a porta 8080 no firewall (rede privada), para os botões.
+6. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login, e é relançada se cair.
+7. Inicia o agente e mostra o estado das câmeras.
+
+Na BIOS do PC, ative **Restore on AC Power Loss = Power On**, para que ele volte sozinho depois de uma queda de energia.
+
+**Atualizar:** rode o `install.cmd` de novo a partir da pasta com a versão nova e escolha **[A]tualizar**.
+
+**Remover:** dê duplo clique em `uninstall.cmd` (ou rode `windows\uninstall.ps1`; use `-Forcar` para pular a confirmação). Ele encerra o agente, remove a tarefa e a regra de firewall e apaga a pasta `C:\ReplayAgent`, incluindo os replays ainda não enviados.
+
+Comandos úteis:
+```powershell
+schtasks /Query /TN ReplayAgent /V /FO LIST                      # estado da tarefa
+schtasks /End /TN ReplayAgent; schtasks /Run /TN ReplayAgent     # reiniciar o agente
+Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait    # log ao vivo
+```
+
+## Logs
+
+| Arquivo | Conteúdo |
+|---|---|
+| `data\logs\agent.log` | Funcionamento do agente: cliques, recortes, envios e erros. Ao passar de 10 MB, o anterior vira `agent.log.1` |
+| `data\logs\ffmpeg-<id_camera>.log` | Saída do `ffmpeg` de cada câmera |
+| `C:\ProgramData\Repeteco\logs\install-*.log` | Cada execução do instalador, com a saída dos comandos |
+| `C:\ProgramData\Repeteco\logs\uninstall-*.log` | Cada execução da remoção |
+
+Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continuarem disponíveis depois de uma remoção.
+
+## Comportamento em falhas
+
+| Situação | O que acontece |
+|---|---|
+| API fora do ar ao iniciar | O painel sobe e mostra "aguardando a API"; o agente tenta de novo ou usa a última configuração salva |
+| API cai depois | Os replays ficam na fila e são enviados quando ela volta, com a hora original do clique |
+| `ffmpeg` cai ou trava | É reiniciado em cerca de 1 s |
+| PC reinicia | A tarefa sobe no boot e os envios pendentes são retomados |
+| Clique repetido | Responde `429` durante o `debounce_seconds` |
+
+## Endpoints
+
+**Locais** (servidos pelo agente na porta 8080):
+
+| Método | Rota | Uso |
+|---|---|---|
+| `POST` | `/api/replay?quadra=<número ou id_quadra>` | Clique do botão |
+| `GET` | `/api/status` | Estado do agente e das câmeras |
+| `GET` | `/api/replays` · `/api/replays/:id` | Replays da fila |
+| `GET` | `/` | Painel |
+
+**API Repeteco** usada pelo agente (header `Authorization: Bearer <agent_token>`):
+
+| Método | Rota | Uso |
+|---|---|---|
+| `GET` | `/api/agent/arenas/:id_arena/config` | Quadras e câmeras ativas |
+| `POST` | `/api/agent/replays` | Cria o replay (`pendente`) com a hora do clique |
+| `POST` | `/api/agent/replays/:id/upload-urls` | URLs pré-assinadas (vídeo e miniatura) |
+| `POST` | `/api/agent/replays/:id/complete` | Confirma o envio → `disponivel` |
+| `DELETE` | `/api/agent/replays/:id` | Descarta um replay que não pôde ser gerado |
+
+**Status do replay:** `pendente` (registrado, vídeo sendo enviado) → `disponivel` (vídeo no armazenamento, `arquivo_url` preenchido) → `excluido` (prazo de `expira_em` vencido; arquivos apagados pela limpeza da API).
+
+## Limitações atuais
+
+- Quadras ou câmeras novas só são lidas quando o agente reinicia.
+- O botão usa HTTP na rede local; MQTT está previsto para uma próxima fase.
+- A autenticação usa um token compartilhado; em produção, o ideal é um token por arena.

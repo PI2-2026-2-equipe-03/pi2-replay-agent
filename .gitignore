@@ -1,0 +1,14 @@
+# Ignora o arquivo de configuração
+config.json
+
+# Ignora o diretório de logs
+logs/
+
+# Ignora arquivos temporários
+*.tmp
+
+# Ignora arquivos de cache
+cache/
+
+# Ignora os dados gerados em execução (buffer, recortes, fila local, cache da configuração da API)
+data/
