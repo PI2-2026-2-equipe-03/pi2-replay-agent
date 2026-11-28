@@ -38,6 +38,12 @@ export function startServer(agent, port) {
       fail(res, 500, 'INTERNAL_ERROR', e.message);
     }
   });
-  server.listen(port);
-  return server;
+  // Resolve só quando a porta abre: porta ocupada (EADDRINUSE) vira erro para quem chamou.
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, () => {
+      server.off('error', reject);
+      resolve(server);
+    });
+  });
 }

@@ -2,11 +2,12 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { loadConfig } from './config.js';
-import { initLog, log } from './log.js';
+import { closeLog, initLog, log } from './log.js';
 import { Agent } from './agent.js';
 import { startServer } from './server.js';
+import { acquireInstanceLock } from './instance.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const argIdx = process.argv.indexOf('--config');
 const cfg = loadConfig(argIdx > 0 ? process.argv[argIdx + 1] : undefined);
 initLog(path.join(cfg.data_dir, 'logs'));
@@ -17,9 +18,29 @@ execFile(cfg.ffmpeg, ['-version'], { windowsHide: true }, (err, out) => {
   else log(out.split('\n')[0]);
 });
 
+// Erros de inicialização que repetir não resolve: registra e encerra sem subir as câmeras.
+async function fatal(message) {
+  log(`não foi possível iniciar: ${message}`);
+  await closeLog();
+  process.exit(1);
+}
+
+// Ordem: trava do data_dir → porta → câmeras. Assim um agente duplicado não chega a abrir o ffmpeg.
+try {
+  acquireInstanceLock(cfg.data_dir);
+} catch (e) {
+  await fatal(e.message);
+}
+
 const agent = new Agent(cfg);
-// O painel sobe antes de tudo, para mostrar o estado mesmo se a API estiver fora.
-startServer(agent, cfg.listen_port);
+// O painel sobe antes das câmeras, para mostrar o estado mesmo se a API estiver fora.
+try {
+  await startServer(agent, cfg.listen_port);
+} catch (e) {
+  await fatal(e.code === 'EADDRINUSE'
+    ? `porta ${cfg.listen_port} em uso; outro agente já está rodando? Encerre-o ou mude listen_port no config.json`
+    : `não foi possível abrir a porta ${cfg.listen_port}: ${e.message}`);
+}
 log(`painel e API local em http://localhost:${cfg.listen_port}  (botão: POST /api/replay?quadra=<n ou id_quadra>)`);
 
 async function boot() {
