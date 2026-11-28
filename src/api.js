@@ -16,7 +16,7 @@ export class Api {
   constructor(cfg) {
     this.base = cfg.api_url;
     this.token = cfg.agent_token;
-    this.arena = cfg.id_arena;
+    this.arena = cfg.codigo_arena;
   }
 
   async call(method, path, body) {

@@ -250,7 +250,7 @@ if (-not (Test-Path -LiteralPath $cfgOrigem)) {
     $usarCfgExistente = $true
     Ok "config.json: mantendo o que já está em $Destino"
   } else {
-    Falha "Crie o config.json em $Origem (copie de config.example.json e preencha api_url, agent_token e id_arena)."
+    Falha "Crie o config.json em $Origem (copie de config.example.json e preencha api_url, agent_token e codigo_arena)."
   }
 } else {
   Ok "config.json encontrado"

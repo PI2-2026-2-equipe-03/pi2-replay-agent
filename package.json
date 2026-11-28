@@ -1,6 +1,6 @@
 {
   "name": "repeteco-replay-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Agente de replay (buffer + recorte dos últimos 30 s) — Node.js + ffmpeg, sem dependências nativas",
   "type": "module",
   "main": "src/index.js",
