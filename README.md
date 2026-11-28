@@ -18,7 +18,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
                          Armazenamento (R2)
 ```
 
-1. **Configuração:** ao iniciar, o agente busca na API as quadras e câmeras da arena (`id_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar.
+1. **Configuração:** ao iniciar, o agente busca na API as quadras e câmeras da arena (`codigo_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar. A cópia só é usada se for da mesma arena do `config.json`.
 2. **Buffer:** para cada câmera, um processo `ffmpeg` grava pedaços `.ts` de 2 s numa pasta própria e mantém só os últimos 2 minutos. Um vigia reinicia o `ffmpeg` se ele cair ou parar de produzir pedaços.
 3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores, sem recodificar.
 4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
@@ -57,7 +57,7 @@ Copie `config.example.json` para `config.json` e preencha:
 |---|---|---|
 | `api_url` | — | Endereço do pi2-backend (ex.: `https://<URL do pi2-backend>` ou `http://localhost:3000` em teste) |
 | `agent_token` | — | Token da arena, exibido uma única vez ao ser gerado no backend (veja [Token do agente](#token-do-agente)) |
-| `id_arena` | — | Arena que este PC atende |
+| `codigo_arena` | — | Código da arena que este PC atende, no formato `ARENA-XXXX` (letras e números, sem `0`, `O`, `1` e `I`). Ele só identifica a arena: quem autentica é o `agent_token`. Versões até a 0.3.0 usavam `id_arena` (UUID), que não é mais aceito |
 | `dvr_rtsp_template` | — | Endereço RTSP do DVR, com `{canal}` no lugar do número do canal. Ex.: `rtsp://u:s@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0` |
 | `listen_port` | 8080 | Porta do painel e do endpoint do botão |
 | `clip_seconds` | 30 | Duração do replay (antes do clique) |
@@ -83,6 +83,8 @@ Cada arena tem o próprio token. O backend guarda só o hash dele, por isso o to
 
 - pelo administrador, em `POST /api/arenas/<id_arena>/agent-token`;
 - no terminal do pi2-backend: `npm run agent:token -- <id_arena>`.
+
+As duas formas recebem o UUID da arena e mostram também o código dela (`arenaCode` na resposta da rota). Copie o token para `agent_token` e o código para `codigo_arena` no `config.json`.
 
 Gerar um token novo desativa os anteriores da arena. Depois disso, atualize o `agent_token` no `config.json` e reinicie o agente.
 
@@ -176,7 +178,7 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/api/agent/arenas/:id_arena/config` | Quadras e câmeras ativas |
+| `GET` | `/api/agent/arenas/:codigo_arena/config` | Quadras e câmeras ativas |
 | `POST` | `/api/agent/replays` | Cria o replay (`pendente`) com a hora do clique |
 | `POST` | `/api/agent/replays/:id/upload-urls` | URLs pré-assinadas (vídeo e miniatura) |
 | `POST` | `/api/agent/replays/:id/complete` | Confirma o envio → `disponivel` |
