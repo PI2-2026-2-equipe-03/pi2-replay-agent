@@ -18,9 +18,9 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
                          Armazenamento (R2)
 ```
 
-1. **Configuração:** ao iniciar, o agente busca na API as quadras e câmeras da arena (`codigo_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar. A cópia só é usada se for da mesma arena do `config.json`.
+1. **Configuração:** ao iniciar, o agente busca na API as quadras, as câmeras e os patrocinadores da arena (`codigo_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar. A cópia só é usada se for da mesma arena do `config.json`.
 2. **Buffer:** para cada câmera, um processo `ffmpeg` grava pedaços `.ts` de 2 s numa pasta própria e mantém só os últimos 2 minutos. Um vigia reinicia o `ffmpeg` se ele cair ou parar de produzir pedaços.
-3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores, sem recodificar.
+3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores. Sem patrocinadores na quadra o corte não recodifica; com patrocinadores o vídeo recebe as logos (ver [Marca d'água dos patrocinadores](#marca-dágua-dos-patrocinadores)).
 4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
 5. **Envio:** o agente cria o replay na API (status `pendente`), recebe URLs pré-assinadas, envia o vídeo e a miniatura direto para o armazenamento e confirma o envio. A partir daí o replay fica `disponivel`.
 
@@ -34,6 +34,8 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/agent.js` | Núcleo: quadras, buffers, clique → recorte → fila → envio |
 | `src/recorder.js` | Buffer circular por câmera (um `ffmpeg` por câmera, com vigia) |
 | `src/clipper.js` | Recorte dos últimos N segundos a partir dos pedaços do buffer |
+| `src/watermark.js` | Marca d'água: cache das logos dos patrocinadores e filtro do `ffmpeg` |
+| `src/watermark-preview.js` | Prévia visual da marca d'água (`npm run preview:watermark`) |
 | `src/queue.js` | Fila local persistente dos replays |
 | `src/api.js` | Cliente da API Repeteco |
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
@@ -42,7 +44,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `public/index.html` | Painel local (http://localhost:8080) |
 | `windows/` | Instalação como tarefa agendada do Windows |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
-| `data/` | Gerado em execução: buffer, clipes, fila e logs |
+| `data/` | Gerado em execução: buffer, clipes, fila, logos e logs |
 
 ## Requisitos
 
@@ -131,9 +133,31 @@ Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exig
 - clique (debounce, quadra desconhecida), configuração com a API fora do ar e cache por arena;
 - envio: sucesso, erro definitivo com descarte no backend, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
 - trava de instância única, `ffmpeg` órfão e PID reaproveitado;
-- servidor HTTP local e porta ocupada.
+- servidor HTTP local e porta ocupada;
+- marca d'água: filtro do `ffmpeg`, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
+- verificação visual da marca d'água: o teste gera um vídeo e confere os pixels onde cada logo deve (ou não) aparecer, incluindo a transparência e o fim da duração.
 
-O teste do `ffmpeg` órfão é pulado se o `ffmpeg` não estiver no `PATH`.
+Os testes que usam o `ffmpeg` (processo órfão e marca d'água) são pulados se ele não estiver no `PATH`.
+
+## Marca d'água dos patrocinadores
+
+Os patrocinadores vêm da API em cada quadra (`patrocinadores[{ id_patrocinador, nome, foto_url, duracao }]`). O agente:
+
+- baixa as logos para `data/logos/` (PNG, JPEG ou WebP, até 5 MB) e só baixa de novo quando a `foto_url` muda. Logo sem URL, com erro no download ou em formato que o `ffmpeg` não lê é ignorada e registrada no log;
+- busca os patrocinadores de novo a cada 10 minutos, sem reiniciar. Com a API fora do ar, mantém as logos atuais;
+- aplica até 4 logos por replay, na ordem da API, lado a lado na parte de baixo do vídeo: cada logo fica centralizada na sua fatia horizontal, com altura de até 12% do vídeo, a 10% da borda de baixo e com 85% de opacidade;
+- mostra cada logo do início do replay até a sua `duracao` (em segundos).
+
+Com logos, o recorte é recodificado (`libx264`, preset `veryfast`) e leva mais tempo do que o corte sem recodificação. Se a marca d'água falhar, o replay é gerado sem as logos e o erro vai para o log.
+
+### Prévia visual
+
+```powershell
+npm run preview:watermark                       # logos de exemplo
+npm run preview:watermark -- logo1.png logo2.jpg   # até 4 logos reais
+```
+
+Gera em `data/preview/` um `.mp4` por cenário (1 a 4 logos, em 720p e 1080p, com fundos de barras de teste, quadra e claro) e `watermark-preview.png`, uma grade com os frames de 1 s e de 6 s de cada cenário. No frame de 6 s, a segunda logo (duração de 4 s) já sumiu.
 
 ## Instalar no PC da arena
 
@@ -187,6 +211,8 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 | Porta já em uso (ex.: outro agente rodando) | O agente encerra com "porta 8080 em uso; outro agente já está rodando?" e não inicia as câmeras |
 | Outro agente usando o mesmo `data_dir` | O agente encerra com "outro agente (PID N) já está rodando nesta pasta". A trava fica em `data\agent.lock` |
 | Agente encerrado à força (ex.: `schtasks /End`) | Os `ffmpeg` dele podem continuar vivos. O próximo agente encontra a trava abandonada e encerra esses `ffmpeg` antes de começar |
+| Logo de patrocinador indisponível ou inválida | É ignorada (com aviso no log) e o replay sai com as demais logos |
+| Falha ao aplicar a marca d'água | O replay é gerado sem as logos, com aviso no log |
 | Pedaço do buffer em uso por outro processo | Fica no buffer, com um aviso no log, em vez de impedir a inicialização |
 
 ## Endpoints
@@ -204,7 +230,7 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/api/agent/arenas/:codigo_arena/config` | Quadras e câmeras ativas |
+| `GET` | `/api/agent/arenas/:codigo_arena/config` | Quadras, câmeras ativas e patrocinadores |
 | `POST` | `/api/agent/replays` | Cria o replay (`pendente`) com a hora do clique |
 | `POST` | `/api/agent/replays/:id/upload-urls` | URLs pré-assinadas (vídeo e miniatura) |
 | `POST` | `/api/agent/replays/:id/complete` | Confirma o envio → `disponivel` |
@@ -214,5 +240,5 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 
 ## Limitações atuais
 
-- Quadras ou câmeras novas só são lidas quando o agente reinicia.
+- Quadras ou câmeras novas só são lidas quando o agente reinicia (os patrocinadores são atualizados a cada 10 minutos).
 - O botão usa HTTP na rede local; MQTT está previsto para uma próxima fase.
