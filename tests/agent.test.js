@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Agent } from '../src/agent.js';
 import { ApiError } from '../src/api.js';
-import { quiet, tmpDir, until } from './helpers.js';
+import { logged, quiet, tmpDir, until } from './helpers.js';
 
-quiet();
+const logMock = quiet();
 const CODE = 'ARENA-7K3P';
 const remoteConfig = (code = CODE) => ({ arena: { id_arena: 'A1', codigo_arena: code, nome: 'Arena Teste' }, quadras: [] });
 
@@ -159,6 +159,26 @@ test('loadConfig não tenta de novo quando a API recusa de forma definitiva', as
   agent.api.config = mock.fn(async () => { throw new ApiError(403, 'Recurso pertence a outra arena'); });
   await assert.rejects(agent.loadConfig(), /API recusou a configuração da arena ARENA-7K3P/);
   assert.equal(agent.api.config.mock.callCount(), 1);
+});
+
+test('refreshSponsors atualiza o cache e as logos com a configuração da API', async (t) => {
+  const agent = makeAgent(t);
+  const quadras = [{ id_quadra: 'Q1', nome: 'Quadra 1', camera: null, patrocinadores: [{ id_patrocinador: 'P1', nome: 'P', foto_url: null, duracao: 5 }] }];
+  agent.api.config = mock.fn(async () => ({ ...remoteConfig(), quadras }));
+  agent.logos.sync = mock.fn(async () => {});
+  await agent.refreshSponsors();
+  assert.deepEqual(agent.logos.sync.mock.calls[0].arguments, [quadras]);
+  const cached = JSON.parse(fs.readFileSync(path.join(agent.cfg.data_dir, 'remote-config.json'), 'utf8'));
+  assert.deepEqual(cached.quadras, quadras);
+});
+
+test('refreshSponsors mantém as logos atuais com a API fora do ar', async (t) => {
+  const agent = makeAgent(t);
+  agent.api.config = mock.fn(async () => { throw new TypeError('fetch failed'); });
+  agent.logos.sync = mock.fn(async () => {});
+  await agent.refreshSponsors();
+  assert.equal(agent.logos.sync.mock.callCount(), 0);
+  assert.match(logged(logMock).at(-1), /patrocinadores não atualizados \(fetch failed\); mantendo as logos atuais/);
 });
 
 // ---- Fila de envio ----
