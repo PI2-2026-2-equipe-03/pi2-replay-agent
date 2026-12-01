@@ -6,15 +6,19 @@ import { Recorder } from './recorder.js';
 import { makeClip } from './clipper.js';
 import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
+import { Logos } from './watermark.js';
 import { log } from './log.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Intervalo para buscar de novo os patrocinadores (mudanças no cadastro sem reiniciar o agente).
+const SPONSORS_REFRESH_MS = 10 * 60_000;
 
 export class Agent {
   constructor(cfg) {
     this.cfg = cfg;
     this.api = new Api(cfg);
     this.queue = new Queue(path.join(cfg.data_dir, 'db', 'replays.json'));
+    this.logos = new Logos(cfg);
     this.recorders = new Map(); // id_quadra -> Recorder
     this.order = [];
     this.arenaName = '';
@@ -27,12 +31,11 @@ export class Agent {
 
   /** Carrega quadras/câmeras da API (com cache local se a API estiver fora). */
   async loadConfig() {
-    const cache = path.join(this.cfg.data_dir, 'remote-config.json');
+    const cache = this.configCache();
     for (let attempt = 1; ; attempt++) {
       try {
         const rc = await this.api.config();
-        fs.mkdirSync(this.cfg.data_dir, { recursive: true });
-        fs.writeFileSync(cache, JSON.stringify(rc, null, 2));
+        this.saveConfig(rc);
         log(`configuração recebida da API: arena "${rc.arena.nome}" (${rc.arena.codigo_arena}), ${rc.quadras.length} quadra(s)`);
         return rc;
       } catch (e) {
@@ -48,6 +51,31 @@ export class Agent {
         log(`API indisponível (${e.message}); nova tentativa em 10s (tentativa ${attempt})`);
         await sleep(10000);
       }
+    }
+  }
+
+  configCache() {
+    return path.join(this.cfg.data_dir, 'remote-config.json');
+  }
+
+  saveConfig(rc) {
+    fs.mkdirSync(this.cfg.data_dir, { recursive: true });
+    fs.writeFileSync(this.configCache(), JSON.stringify(rc, null, 2));
+  }
+
+  /** Baixa as logos dos patrocinadores sem travar a inicialização; falhas só vão para o log. */
+  syncLogos(quadras) {
+    return this.logos.sync(quadras).catch((e) => log(`logos dos patrocinadores não atualizadas: ${e.message}`));
+  }
+
+  /** Busca de novo a configuração para atualizar os patrocinadores (as quadras só mudam ao reiniciar). */
+  async refreshSponsors() {
+    try {
+      const rc = await this.api.config();
+      this.saveConfig(rc);
+      await this.syncLogos(rc.quadras);
+    } catch (e) {
+      log(`patrocinadores não atualizados (${e.message}); mantendo as logos atuais`);
     }
   }
 
@@ -73,6 +101,9 @@ export class Agent {
   async start() {
     const rc = await this.loadConfig();
     this.arenaName = rc.arena.nome;
+    this.syncLogos(rc.quadras);
+    this.refreshTimer = setInterval(() => this.refreshSponsors(), SPONSORS_REFRESH_MS);
+    this.refreshTimer.unref();
     for (const q of rc.quadras) {
       if (!q.camera) {
         log(`quadra "${q.nome}" sem câmera ativa: ignorada`);
@@ -102,6 +133,7 @@ export class Agent {
   }
 
   stop() {
+    clearInterval(this.refreshTimer);
     for (const r of this.recorders.values()) r.stop();
   }
 
@@ -137,7 +169,10 @@ export class Agent {
 
   async process(r) {
     try {
-      const res = await makeClip({ cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id });
+      const res = await makeClip({
+        cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id,
+        logos: this.logos.forCourt(r.quadra),
+      });
       Object.assign(r, {
         clip_start: res.start,
         clip_end: res.end,
@@ -148,7 +183,7 @@ export class Agent {
         status: 'pendente',
       });
       this.queue.save(r);
-      log(`[${this.name(r.quadra)}] recorte pronto ${r.id} (${r.duration_s.toFixed(1)}s, ${res.segments} pedaços, ${Date.now() - r.pressed_at}ms após o clique)`);
+      log(`[${this.name(r.quadra)}] recorte pronto ${r.id} (${r.duration_s.toFixed(1)}s, ${res.segments} pedaços, ${res.logos} logo(s), ${Date.now() - r.pressed_at}ms após o clique)`);
       this.enqueue(r.id);
     } catch (e) {
       this.queue.save({ ...r, status: 'erro', error: e.message });
