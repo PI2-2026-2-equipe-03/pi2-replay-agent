@@ -52,10 +52,16 @@ export function loadConfig(file) {
   cfg.buffer_seconds = Math.max(Number(cfg.buffer_seconds), cfg.clip_seconds + 4 * cfg.segment_seconds);
   cfg.stall_seconds = Math.max(Number(cfg.stall_seconds), 3 * cfg.segment_seconds);
   cfg.data_dir = path.resolve(path.dirname(cfgPath), cfg.data_dir);
-  // Instalação Windows: o instalador copia o ffmpeg.exe para bin\ (o serviço roda como SYSTEM,
-  // que não enxerga o PATH do usuário).
-  const bundled = path.join(ROOT, 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
-  if (cfg.ffmpeg === 'ffmpeg' && fs.existsSync(bundled)) cfg.ffmpeg = bundled;
+  if (cfg.ffmpeg === 'ffmpeg') cfg.ffmpeg = defaultFfmpeg();
   cfg.configPath = cfgPath;
   return cfg;
+}
+
+/**
+ * ffmpeg da instalação Windows, se existir: o instalador copia o ffmpeg.exe para bin\ (o serviço
+ * roda como SYSTEM, que não enxerga o PATH do usuário). Caso contrário, usa o do PATH.
+ */
+export function defaultFfmpeg() {
+  const bundled = path.join(ROOT, 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  return fs.existsSync(bundled) ? bundled : 'ffmpeg';
 }

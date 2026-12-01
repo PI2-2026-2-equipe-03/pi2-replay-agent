@@ -1,26 +1,11 @@
-// Recorta os últimos N segundos do buffer de uma câmera (sem recodificar).
+// Recorta os últimos N segundos do buffer de uma câmera. Sem patrocinadores o corte não recodifica;
+// com patrocinadores o vídeo é recodificado para receber as logos (marca d'água).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { cutWithLogos, runFfmpeg } from './watermark.js';
+import { log } from './log.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function runFfmpeg(bin, args, timeoutMs = 60000) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], { windowsHide: true });
-    let err = '';
-    p.stderr.on('data', (d) => (err += d));
-    const t = setTimeout(() => p.kill(), timeoutMs);
-    p.on('error', (e) => {
-      clearTimeout(t);
-      reject(e);
-    });
-    p.on('exit', (code) => {
-      clearTimeout(t);
-      code === 0 ? resolve() : reject(new Error(err.trim() || `ffmpeg saiu com código ${code}`));
-    });
-  });
-}
 
 /**
  * Pedaços do buffer que cobrem [start, end]. Se o buffer ainda está enchendo, o início
@@ -35,9 +20,10 @@ export function selectSegments(segs, start, end, segMs) {
 
 /**
  * Gera o vídeo dos `clipSeconds` ANTERIORES a `pressedAt`.
- * @returns {Promise<{video:string, thumb:string|null, start:Date, end:Date, segments:number}>}
+ * `logos` são as logos dos patrocinadores da quadra (ver Logos.forCourt); vazio = sem marca d'água.
+ * @returns {Promise<{video:string, thumb:string|null, start:Date, end:Date, segments:number, logos:number}>}
  */
-export async function makeClip({ cfg, recorder, pressedAt, id }) {
+export async function makeClip({ cfg, recorder, pressedAt, id, logos = [] }) {
   const segMs = cfg.segment_seconds * 1000;
   const end = new Date(pressedAt.getTime() - cfg.latency_compensation_seconds * 1000);
   let start = new Date(end.getTime() - cfg.clip_seconds * 1000);
@@ -67,15 +53,27 @@ export async function makeClip({ cfg, recorder, pressedAt, id }) {
     fs.writeFileSync(list, chosen.map((s) => `file '${s.path.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
     // 3) Junta os pedaços.
     await runFfmpeg(cfg.ffmpeg, ['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
-    // 4) Corta a janela exata e gera MP4 pronto para web.
+    // 4) Corta a janela exata e gera MP4 pronto para web, com as logos quando houver.
+    //    Se a marca d'água falhar, o replay sai sem as logos em vez de ser perdido.
     const offset = Math.max(0, (start - chosen[0].start) / 1000);
     const dur = (end - start) / 1000;
-    await runFfmpeg(cfg.ffmpeg, ['-ss', offset.toFixed(2), '-i', joined, '-t', dur.toFixed(2),
-      '-c', 'copy', '-movflags', '+faststart', video]);
+    let applied = 0;
+    if (logos.length) {
+      try {
+        await cutWithLogos({ bin: cfg.ffmpeg, input: joined, output: video, offset, duration: dur, logos });
+        applied = logos.length;
+      } catch (e) {
+        log(`replay ${id}: marca d'água falhou (${e.message}); gerando sem as logos`);
+      }
+    }
+    if (!applied) {
+      await runFfmpeg(cfg.ffmpeg, ['-ss', offset.toFixed(2), '-i', joined, '-t', dur.toFixed(2),
+        '-c', 'copy', '-movflags', '+faststart', video]);
+    }
     // 5) Miniatura (frame do meio).
     let thumbOk = true;
     await runFfmpeg(cfg.ffmpeg, ['-ss', (dur / 2).toFixed(1), '-i', video, '-frames:v', '1', '-q:v', '4', thumb]).catch(() => (thumbOk = false));
-    return { video, thumb: thumbOk ? thumb : null, start, end, segments: chosen.length };
+    return { video, thumb: thumbOk ? thumb : null, start, end, segments: chosen.length, logos: applied };
   } finally {
     fs.rmSync(list, { force: true });
     fs.rmSync(joined, { force: true });
