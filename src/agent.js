@@ -6,7 +6,7 @@ import { Recorder } from './recorder.js';
 import { makeClip } from './clipper.js';
 import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
-import { Logos } from './watermark.js';
+import { Logos, appMarkFiles } from './watermark.js';
 import { log } from './log.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,6 +19,8 @@ export class Agent {
     this.api = new Api(cfg);
     this.queue = new Queue(path.join(cfg.data_dir, 'db', 'replays.json'));
     this.logos = new Logos(cfg);
+    this.appMark = appMarkFiles(); // marca da aplicação; sem os arquivos, o replay sai sem ela
+    if (!this.appMark) log('marca da aplicação não encontrada em assets/marca-dagua; replays sem a marca');
     this.recorders = new Map(); // id_quadra -> Recorder
     this.order = [];
     this.arenaName = '';
@@ -171,7 +173,7 @@ export class Agent {
     try {
       const res = await makeClip({
         cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id,
-        logos: this.logos.forCourt(r.quadra),
+        logos: this.logos.forCourt(r.quadra), appMark: this.appMark,
       });
       Object.assign(r, {
         clip_start: res.start,
@@ -183,7 +185,7 @@ export class Agent {
         status: 'pendente',
       });
       this.queue.save(r);
-      log(`[${this.name(r.quadra)}] recorte pronto ${r.id} (${r.duration_s.toFixed(1)}s, ${res.segments} pedaços, ${res.logos} logo(s), ${Date.now() - r.pressed_at}ms após o clique)`);
+      log(`[${this.name(r.quadra)}] recorte pronto ${r.id} (${r.duration_s.toFixed(1)}s, ${res.segments} pedaços, ${res.logos} logo(s), ${res.appMark ? 'com' : 'sem'} marca, ${Date.now() - r.pressed_at}ms após o clique)`);
       this.enqueue(r.id);
     } catch (e) {
       this.queue.save({ ...r, status: 'erro', error: e.message });

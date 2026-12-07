@@ -321,7 +321,7 @@ if ($acao -eq "Reinstalar" -and (Test-Path -LiteralPath $Destino)) {
 
 try {
   New-Item -ItemType Directory -Force -Path $Destino, "$Destino\bin" -ErrorAction Stop | Out-Null
-  $itens = @("src", "public", "windows", "package.json", "config.example.json")
+  $itens = @("src", "public", "assets", "windows", "package.json", "config.example.json")
   $totalItens = $itens.Count + 2
   $i = 0
   foreach ($item in $itens) {

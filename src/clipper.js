@@ -1,8 +1,8 @@
-// Recorta os últimos N segundos do buffer de uma câmera. Sem patrocinadores o corte não recodifica;
-// com patrocinadores o vídeo é recodificado para receber as logos (marca d'água).
+// Recorta os últimos N segundos do buffer de uma câmera e gera o replay vertical (9:16), com as
+// logos dos patrocinadores e a marca da aplicação (ver watermark.js).
 import fs from 'node:fs';
 import path from 'node:path';
-import { cutWithLogos, runFfmpeg } from './watermark.js';
+import { cutVertical, runFfmpeg } from './watermark.js';
 import { log } from './log.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,11 +19,23 @@ export function selectSegments(segs, start, end, segMs) {
 }
 
 /**
- * Gera o vídeo dos `clipSeconds` ANTERIORES a `pressedAt`.
- * `logos` são as logos dos patrocinadores da quadra (ver Logos.forCourt); vazio = sem marca d'água.
- * @returns {Promise<{video:string, thumb:string|null, start:Date, end:Date, segments:number, logos:number}>}
+ * Tentativas do recorte, da mais completa para a mais simples: se a marca d'água falhar, o replay
+ * sai sem a animação da marca (ffmpeg sem libvpx) e, por último, sem nenhuma imagem.
  */
-export async function makeClip({ cfg, recorder, pressedAt, id, logos = [] }) {
+export function cutAttempts(logos, appMark) {
+  const attempts = [{ logos, appMark, label: 'completo' }];
+  if (appMark?.intro) attempts.push({ logos, appMark: { ...appMark, intro: null }, label: 'sem a animação da marca' });
+  if (logos.length || appMark) attempts.push({ logos: [], appMark: null, label: "sem a marca d'água" });
+  return attempts;
+}
+
+/**
+ * Gera o vídeo dos `clipSeconds` ANTERIORES a `pressedAt`.
+ * `logos` são as logos dos patrocinadores da quadra (ver Logos.forCourt) e `appMark` a marca da
+ * aplicação (ver appMarkFiles); vazios = replay sem essas imagens.
+ * @returns {Promise<{video:string, thumb:string|null, start:Date, end:Date, segments:number, logos:number, appMark:boolean}>}
+ */
+export async function makeClip({ cfg, recorder, pressedAt, id, logos = [], appMark = null }) {
   const segMs = cfg.segment_seconds * 1000;
   const end = new Date(pressedAt.getTime() - cfg.latency_compensation_seconds * 1000);
   let start = new Date(end.getTime() - cfg.clip_seconds * 1000);
@@ -53,27 +65,27 @@ export async function makeClip({ cfg, recorder, pressedAt, id, logos = [] }) {
     fs.writeFileSync(list, chosen.map((s) => `file '${s.path.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n');
     // 3) Junta os pedaços.
     await runFfmpeg(cfg.ffmpeg, ['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
-    // 4) Corta a janela exata e gera MP4 pronto para web, com as logos quando houver.
-    //    Se a marca d'água falhar, o replay sai sem as logos em vez de ser perdido.
+    // 4) Corta a janela exata e gera o MP4 vertical pronto para web, com as imagens quando houver.
+    //    Se a marca d'água falhar, tenta de novo sem ela em vez de perder o replay.
     const offset = Math.max(0, (start - chosen[0].start) / 1000);
     const dur = (end - start) / 1000;
-    let applied = 0;
-    if (logos.length) {
+    const attempts = cutAttempts(logos, appMark);
+    let used;
+    for (const [i, attempt] of attempts.entries()) {
       try {
-        await cutWithLogos({ bin: cfg.ffmpeg, input: joined, output: video, offset, duration: dur, logos });
-        applied = logos.length;
+        await cutVertical({ bin: cfg.ffmpeg, input: joined, output: video, offset, duration: dur, ...attempt });
+        used = attempt;
+        break;
       } catch (e) {
-        log(`replay ${id}: marca d'água falhou (${e.message}); gerando sem as logos`);
+        const next = attempts[i + 1];
+        if (!next) throw e;
+        log(`replay ${id}: marca d'água falhou (${e.message}); gerando ${next.label}`);
       }
-    }
-    if (!applied) {
-      await runFfmpeg(cfg.ffmpeg, ['-ss', offset.toFixed(2), '-i', joined, '-t', dur.toFixed(2),
-        '-c', 'copy', '-movflags', '+faststart', video]);
     }
     // 5) Miniatura (frame do meio).
     let thumbOk = true;
     await runFfmpeg(cfg.ffmpeg, ['-ss', (dur / 2).toFixed(1), '-i', video, '-frames:v', '1', '-q:v', '4', thumb]).catch(() => (thumbOk = false));
-    return { video, thumb: thumbOk ? thumb : null, start, end, segments: chosen.length, logos: applied };
+    return { video, thumb: thumbOk ? thumb : null, start, end, segments: chosen.length, logos: used.logos.length, appMark: Boolean(used.appMark) };
   } finally {
     fs.rmSync(list, { force: true });
     fs.rmSync(joined, { force: true });

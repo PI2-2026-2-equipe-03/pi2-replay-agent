@@ -20,7 +20,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 
 1. **Configuração:** ao iniciar, o agente busca na API as quadras, as câmeras e os patrocinadores da arena (`codigo_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar. A cópia só é usada se for da mesma arena do `config.json`.
 2. **Buffer:** para cada câmera, um processo `ffmpeg` grava pedaços `.ts` de 2 s numa pasta própria e mantém só os últimos 2 minutos. Um vigia reinicia o `ffmpeg` se ele cair ou parar de produzir pedaços.
-3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores. Sem patrocinadores na quadra o corte não recodifica; com patrocinadores o vídeo recebe as logos (ver [Marca d'água dos patrocinadores](#marca-dágua-dos-patrocinadores)).
+3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores. O replay sai **vertical (9:16, 720x1280)**, com o recorte do centro da imagem da câmera, as logos dos patrocinadores e a marca da aplicação (ver [Replay vertical e marca d'água](#replay-vertical-e-marca-dágua)).
 4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
 5. **Envio:** o agente cria o replay na API (status `pendente`), recebe URLs pré-assinadas, envia o vídeo e a miniatura direto para o armazenamento e confirma o envio. A partir daí o replay fica `disponivel`.
 
@@ -34,8 +34,9 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/agent.js` | Núcleo: quadras, buffers, clique → recorte → fila → envio |
 | `src/recorder.js` | Buffer circular por câmera (um `ffmpeg` por câmera, com vigia) |
 | `src/clipper.js` | Recorte dos últimos N segundos a partir dos pedaços do buffer |
-| `src/watermark.js` | Marca d'água: cache das logos dos patrocinadores e filtro do `ffmpeg` |
-| `src/watermark-preview.js` | Prévia visual da marca d'água (`npm run preview:watermark`) |
+| `src/watermark.js` | Replay vertical e marca d'água: cache das logos, grade dos patrocinadores, marca da aplicação e filtro do `ffmpeg` |
+| `src/watermark-preview.js` | Prévia visual do replay vertical (`npm run preview:watermark`) |
+| `assets/marca-dagua/` | Arte da marca da aplicação (animação de entrada e PNG final) |
 | `src/queue.js` | Fila local persistente dos replays |
 | `src/api.js` | Cliente da API Repeteco |
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
@@ -134,21 +135,34 @@ Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exig
 - envio: sucesso, erro definitivo com descarte no backend, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
 - trava de instância única, `ffmpeg` órfão e PID reaproveitado;
 - servidor HTTP local e porta ocupada;
-- marca d'água: filtro do `ffmpeg`, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
-- verificação visual da marca d'água: o teste gera um vídeo e confere os pixels onde cada logo deve (ou não) aparecer, incluindo a transparência e o fim da duração.
+- replay vertical e marca d'água: grade das logos, escala, filtro do `ffmpeg`, tentativas sem a marca, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
+- verificação visual: o teste gera vídeos 720x1280 e confere os pixels onde cada logo e a marca da aplicação devem (ou não) aparecer, incluindo a transparência, o fim da duração e a troca da animação pelo PNG.
 
 Os testes que usam o `ffmpeg` (processo órfão e marca d'água) são pulados se ele não estiver no `PATH`.
 
-## Marca d'água dos patrocinadores
+## Replay vertical e marca d'água
 
-Os patrocinadores vêm da API em cada quadra (`patrocinadores[{ id_patrocinador, nome, foto_url, duracao }]`). O agente:
+Todo replay é recodificado (`libx264`, preset `veryfast`) em **9:16, 720x1280**: o agente recorta o centro da imagem da câmera e amplia para a saída. Em 720x1280 o recorte de uma câmera 1080p (607x1080) quase não é ampliado, e o processamento leva cerca de 5 s para 30 s de vídeo.
+
+### Logos dos patrocinadores
+
+Os patrocinadores vêm da API em cada quadra (`patrocinadores[{ id_patrocinador, nome, foto_url, duracao, escala }]`). O agente:
 
 - baixa as logos para `data/logos/` (PNG, JPEG ou WebP, até 5 MB) e só baixa de novo quando a `foto_url` muda. Logo sem URL, com erro no download ou em formato que o `ffmpeg` não lê é ignorada e registrada no log;
 - busca os patrocinadores de novo a cada 10 minutos, sem reiniciar. Com a API fora do ar, mantém as logos atuais;
-- aplica até 4 logos por replay, na ordem da API, lado a lado na parte de baixo do vídeo: cada logo fica centralizada na sua fatia horizontal, com altura de até 12% do vídeo, a 10% da borda de baixo e com 85% de opacidade;
+- aplica até 4 logos por replay, na ordem da API, numa faixa de 68% a 82% da altura (acima dos controles do player): até 2 por linha e até 2 linhas, e uma logo sozinha na linha fica centralizada. Cada logo cabe numa caixa de 80% da sua célula, mantendo a proporção, com 85% de opacidade;
+- reduz a caixa pela `escala` do patrocinador (0 a 1; ausente ou inválida vale 1);
 - mostra cada logo do início do replay até a sua `duracao` (em segundos).
 
-Com logos, o recorte é recodificado (`libx264`, preset `veryfast`) e leva mais tempo do que o corte sem recodificação. Se a marca d'água falhar, o replay é gerado sem as logos e o erro vai para o log.
+### Marca da aplicação
+
+A marca repeteco fica no canto superior direito: uma animação de entrada de 4,6 s (o "e" gira e a palavra sai dele, em cor) e depois o estado final em cinza claro. A arte está em `assets/marca-dagua/`, copiada de `public/marca-dagua/` do **pi2-frontend**, onde é gerada a partir do estudo (`docs/design/briefings/marca-dagua-replay.md`). Para atualizar, gere de novo no front e copie os dois arquivos.
+
+O clipe de entrada é WebM VP9 com transparência e precisa de um `ffmpeg` com `libvpx-vp9` (as builds completas para Windows já trazem).
+
+### Falhas
+
+Se a marca d'água falhar, o agente tenta de novo, nesta ordem: sem a animação da marca (só o PNG final) e, por último, sem nenhuma imagem. O replay sai em 9:16 de qualquer forma, e cada falha vai para o log.
 
 ### Prévia visual
 
@@ -157,7 +171,7 @@ npm run preview:watermark                       # logos de exemplo
 npm run preview:watermark -- logo1.png logo2.jpg   # até 4 logos reais
 ```
 
-Gera em `data/preview/` um `.mp4` por cenário (1 a 4 logos, em 720p e 1080p, com fundos de barras de teste, quadra e claro) e `watermark-preview.png`, uma grade com os frames de 1 s e de 6 s de cada cenário. No frame de 6 s, a segunda logo (duração de 4 s) já sumiu.
+Gera em `data/preview/` um `.mp4` 720x1280 por cenário (0 a 4 logos com escalas diferentes, a partir de fontes 720p e 1080p, com fundos de barras de teste, quadra e claro) e `watermark-preview.png`, uma grade com os frames de 1 s (entrada da marca), 2,5 s (marca em cor) e 6 s (marca em cinza) de cada cenário. No frame de 6 s, a segunda logo (duração de 4 s) já sumiu.
 
 ## Instalar no PC da arena
 
@@ -212,7 +226,8 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 | Outro agente usando o mesmo `data_dir` | O agente encerra com "outro agente (PID N) já está rodando nesta pasta". A trava fica em `data\agent.lock` |
 | Agente encerrado à força (ex.: `schtasks /End`) | Os `ffmpeg` dele podem continuar vivos. O próximo agente encontra a trava abandonada e encerra esses `ffmpeg` antes de começar |
 | Logo de patrocinador indisponível ou inválida | É ignorada (com aviso no log) e o replay sai com as demais logos |
-| Falha ao aplicar a marca d'água | O replay é gerado sem as logos, com aviso no log |
+| Falha ao aplicar a marca d'água | O replay é gerado sem a animação da marca e, se ainda falhar, sem imagens, com aviso no log |
+| Arte da marca ausente em `assets/marca-dagua/` | O agente avisa no log ao iniciar e gera os replays sem a marca da aplicação |
 | Pedaço do buffer em uso por outro processo | Fica no buffer, com um aviso no log, em vez de impedir a inicialização |
 
 ## Endpoints

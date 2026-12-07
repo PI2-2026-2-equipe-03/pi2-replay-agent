@@ -1,21 +1,24 @@
-// Prévia visual da marca d'água: gera replays sintéticos com as logos e uma grade de frames
-// para conferir posição, tamanho, transparência e duração sem câmera nem API.
+// Prévia visual do replay vertical (9:16): gera replays sintéticos a partir de fontes 16:9, com as
+// logos dos patrocinadores e a marca da aplicação, e uma grade de frames para conferir recorte,
+// posição, tamanho, escala, transparência e duração sem câmera nem API.
 //
 //   npm run preview:watermark                      (logos de exemplo geradas pelo ffmpeg)
 //   npm run preview:watermark -- a.png b.jpg ...   (até 4 logos reais)
 //
 // Saída em data/preview/: um .mp4 por cenário e watermark-preview.png (linhas = cenários;
-// colunas = frames em 1 s e em 6 s, quando parte das logos já sumiu pela duração).
+// colunas = frames em 1 s (entrada da marca), 2,5 s (marca em cor) e 6 s (marca em cinza, e
+// a 2ª logo já sumiu pela duração).
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, defaultFfmpeg } from './config.js';
-import { MAX_LOGOS, cutWithLogos, runFfmpeg } from './watermark.js';
+import { MAX_LOGOS, appMarkFiles, cutVertical, runFfmpeg } from './watermark.js';
 
 const bin = defaultFfmpeg();
 const out = path.join(ROOT, 'data', 'preview');
 const CLIP_SECONDS = 12;
-const FRAMES_AT = [1, 6];
+const FRAMES_AT = [1, 2.5, 6];
 const DURATIONS = [10, 4, 12, 8]; // duração de cada logo, em segundos (a 2ª some antes do frame de 6 s)
+const SCALES = [1, 0.75, 0.5, 1]; // escala de cada logo (campo escala do patrocinador)
 
 // Fundos: barras de teste, quadra (verde com linhas) e fundo claro, para conferir o contraste.
 const BACKGROUNDS = {
@@ -25,6 +28,7 @@ const BACKGROUNDS = {
 };
 
 const SCENARIOS = [
+  { name: '720p-sem-logos', size: [1280, 720], bg: 'quadra', logos: 0 },
   { name: '720p-1-logo', size: [1280, 720], bg: 'barras', logos: 1 },
   { name: '720p-2-logos', size: [1280, 720], bg: 'quadra', logos: 2 },
   { name: '1080p-3-logos', size: [1920, 1080], bg: 'claro', logos: 3 },
@@ -55,22 +59,23 @@ async function main() {
   for (const f of given) if (!fs.existsSync(f)) throw new Error(`logo não encontrada: ${f}`);
   if (given.length > MAX_LOGOS) console.log(`usando só as ${MAX_LOGOS} primeiras logos (limite por replay)`);
   const files = given.length ? given.slice(0, MAX_LOGOS) : await sampleLogos();
+  const appMark = appMarkFiles();
+  if (!appMark) console.log('marca da aplicação não encontrada em assets/marca-dagua; prévia sem ela');
 
   const frames = [];
   for (const s of SCENARIOS) {
-    const logos = files.slice(0, s.logos).map((file, i) => ({ file, duracao: DURATIONS[i] }));
-    if (!logos.length) continue;
+    const logos = files.slice(0, s.logos).map((file, i) => ({ file, duracao: DURATIONS[i], escala: SCALES[i] }));
     const [w, h] = s.size;
     const source = path.join(out, `${s.name}.src.ts`);
     const video = path.join(out, `${s.name}.mp4`);
     await runFfmpeg(bin, ['-f', 'lavfi', '-i', BACKGROUNDS[s.bg](w, h), '-t', String(CLIP_SECONDS),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '30', '-f', 'mpegts', source]);
-    await cutWithLogos({ bin, input: source, output: video, offset: 0, duration: CLIP_SECONDS, logos });
+    await cutVertical({ bin, input: source, output: video, offset: 0, duration: CLIP_SECONDS, logos, appMark });
     fs.rmSync(source, { force: true });
 
     for (const at of FRAMES_AT) {
       const frame = path.join(out, `${s.name}.${at}s.png`);
-      await runFfmpeg(bin, ['-ss', String(at), '-i', video, '-frames:v', '1', '-vf', 'scale=960:540', '-update', '1', frame]);
+      await runFfmpeg(bin, ['-ss', String(at), '-i', video, '-frames:v', '1', '-vf', 'scale=360:640', '-update', '1', frame]);
       frames.push(frame);
     }
     const shown = (at) => logos.filter((l) => at < l.duracao).length;
