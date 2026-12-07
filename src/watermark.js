@@ -1,19 +1,28 @@
-// Marca d'água dos patrocinadores: cache local das logos e montagem do filtro do ffmpeg.
-// As logos ficam lado a lado na parte de baixo do vídeo (até 4), e cada uma aparece do
-// início do replay até a sua `duracao` (segundos).
+// Replay vertical (9:16) e marca d'água: recorte central da câmera, logos dos patrocinadores
+// (cache local + grade de até 2x2 na faixa de baixo, cada uma até a sua `duracao`) e a marca
+// fixa da aplicação no canto superior direito (arte do pi2-frontend#184, em assets/marca-dagua).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { ROOT } from './config.js';
 import { log } from './log.js';
 
+/** Resolução de saída do replay: vertical 9:16, perto da resolução real do recorte de uma câmera 1080p. */
+export const OUTPUT = { width: 720, height: 1280 };
 export const MAX_LOGOS = 4;
-const LOGO_HEIGHT = 0.12; // altura da faixa das logos, em fração da altura do vídeo
-const SLOT_FILL = 0.8; // largura máxima da logo dentro da sua fatia horizontal
-const BOTTOM_MARGIN = 0.10; // distância da faixa até a borda de baixo, em fração da altura
+// Faixa dos patrocinadores: de 68% a 82% da altura, acima dos controles do player e da legenda.
+const BAND_TOP = 0.68;
+const BAND_HEIGHT = 0.14;
+const CELL_FILL = 0.8; // tamanho máximo da logo dentro da sua célula (metade da largura x uma linha)
 const OPACITY = 0.85;
 const MAX_BYTES = 5 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 15000;
 const IMAGE_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+
+// Marca da aplicação (briefing do pi2-frontend#184): arquivos em 2x para 1080 de largura, com a
+// caixa (logo + folga do halo) em x = 654, y = 84 de 1080x1920; a animação dura 4,63 s.
+export const APP_MARK_DIR = path.join(ROOT, 'assets', 'marca-dagua');
+const APP_MARK = { intro: 'marca-dagua-intro.webm', still: 'marca-dagua.png', x: 654 / 1080, y: 84 / 1920, fileWidth: 2160, introSeconds: 4.63 };
 
 const even = (n) => Math.max(2, 2 * Math.round(n / 2));
 
@@ -36,48 +45,89 @@ export function runFfmpeg(bin, args, { timeoutMs = 60000, allowFail = false, log
   });
 }
 
-/** Largura e altura do primeiro fluxo de vídeo, lidas do cabeçalho que o ffmpeg imprime. */
-export async function videoSize(bin, file) {
-  const info = await runFfmpeg(bin, ['-i', file], { allowFail: true, loglevel: 'info' });
-  const m = /Video:.*?\b(\d{2,5})x(\d{2,5})\b/.exec(info);
-  if (!m) throw new Error(`não foi possível ler a resolução de ${path.basename(file)}`);
-  return { width: Number(m[1]), height: Number(m[2]) };
+/** Escala do patrocinador (0 < escala <= 1); ausente ou inválida vale 1. */
+export const normalizeScale = (v) => (typeof v === 'number' && v > 0 && v <= 1 ? v : 1);
+
+/**
+ * Células das logos na faixa de baixo: até 2 por linha (cada uma com metade da largura) e até
+ * 2 linhas; linha com uma logo só fica centralizada. Devolve o centro e a caixa máxima de cada uma.
+ */
+export function logoSlots(n, { width, height } = OUTPUT) {
+  const rows = n > 2 ? 2 : 1;
+  const rowH = (height * BAND_HEIGHT) / rows;
+  return Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / 2);
+    const inRow = row === 0 ? Math.min(n, 2) : n - 2;
+    const cx = inRow === 1 ? width / 2 : (width / 2) * ((i % 2) + 0.5);
+    return { cx: Math.round(cx), cy: Math.round(height * BAND_TOP + rowH * (row + 0.5)), boxW: even((width / 2) * CELL_FILL), boxH: even(rowH * CELL_FILL) };
+  });
+}
+
+/** Arquivos da marca da aplicação; sem o PNG final não há marca, e o clipe de entrada é opcional. */
+export function appMarkFiles(dir = APP_MARK_DIR) {
+  const still = path.join(dir, APP_MARK.still);
+  const intro = path.join(dir, APP_MARK.intro);
+  if (!fs.existsSync(still)) return null;
+  return { still, intro: fs.existsSync(intro) ? intro : null, introSeconds: APP_MARK.introSeconds };
 }
 
 /**
- * Filtro do ffmpeg que sobrepõe as logos ao vídeo da entrada 0. A logo i vem da entrada i + 1.
- * O vídeo é dividido em fatias iguais (uma por logo) e cada logo fica centralizada na sua fatia,
- * dentro de uma caixa de altura fixa, preservando a proporção. Saída: [v].
- * @param {Array<{duracao:number}>} logos
+ * Filtro do ffmpeg do replay vertical. Entradas: 0 = vídeo da câmera; 1..n = logos; depois o clipe
+ * de entrada da marca (se houver) e o PNG final. Saída: [v].
+ * @param {{logos?:Array<{duracao:number, escala?:number}>, appMark?:{intro?:string|null, introSeconds?:number}|null}} o
  */
-export function watermarkFilter(logos, { width, height }) {
-  const slot = width / logos.length;
-  const boxW = even(slot * SLOT_FILL);
-  const boxH = even(height * LOGO_HEIGHT);
-  const top = Math.round(height * (1 - BOTTOM_MARGIN)) - boxH;
-  const parts = logos.map(
-    (_, i) => `[${i + 1}:v]scale=w=${boxW}:h=${boxH}:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=${OPACITY}[l${i}]`,
-  );
-  logos.forEach((logo, i) => {
-    const input = i === 0 ? '0:v' : `v${i - 1}`;
-    const center = Math.round(slot * (i + 0.5));
-    const tail = i === logos.length - 1 ? ',format=yuv420p[v]' : `[v${i}]`;
-    parts.push(`[${input}][l${i}]overlay=x=${center}-w/2:y=${top}+(${boxH}-h)/2:enable='lt(t,${Number(logo.duracao)})'${tail}`);
+export function verticalFilter({ logos = [], appMark = null } = {}, out = OUTPUT) {
+  const { width: W, height: H } = out;
+  // recorte central 9:16 (ou a imagem inteira, se ela já for mais estreita) e SAR 1:1
+  const parts = [`[0:v]crop=w='min(iw,trunc(ih*9/16/2)*2)':h='min(ih,trunc(iw*16/9/2)*2)',scale=${W}:${H},setsar=1[base]`];
+  let cur = 'base';
+  const overlay = (input, args) => {
+    const next = `m${parts.length}`;
+    parts.push(`[${cur}][${input}]overlay=${args}[${next}]`);
+    cur = next;
+  };
+
+  logoSlots(logos.length, out).forEach((s, i) => {
+    const k = normalizeScale(logos[i].escala);
+    parts.push(`[${i + 1}:v]scale=w=${even(s.boxW * k)}:h=${even(s.boxH * k)}:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=${OPACITY}[l${i}]`);
+    overlay(`l${i}`, `x=${s.cx}-w/2:y=${s.cy}-h/2:enable='lt(t,${Number(logos[i].duracao)})'`);
   });
+
+  if (appMark) {
+    const x = Math.round(W * APP_MARK.x), y = Math.round(H * APP_MARK.y), k = (W / APP_MARK.fileWidth).toFixed(5);
+    let input = logos.length + 1;
+    const scaled = (label) => parts.push(`[${input++}:v]scale=w=iw*${k}:h=ih*${k},format=rgba[${label}]`);
+    if (appMark.intro) {
+      scaled('ai');
+      overlay('ai', `x=${x}:y=${y}:eof_action=pass`);
+    }
+    scaled('as');
+    overlay('as', appMark.intro ? `x=${x}:y=${y}:enable='gte(t,${appMark.introSeconds ?? APP_MARK.introSeconds})'` : `x=${x}:y=${y}`);
+  }
+  parts.push(`[${cur}]format=yuv420p[v]`);
   return parts.join(';');
 }
 
+/** Entradas do ffmpeg na ordem esperada por verticalFilter. O clipe só tem alfa com o decodificador libvpx. */
+function markInputs({ logos = [], appMark = null }) {
+  const args = logos.flatMap((l) => ['-i', l.file]);
+  if (appMark?.intro) args.push('-c:v', 'libvpx-vp9', '-i', appMark.intro);
+  if (appMark) args.push('-loop', '1', '-framerate', '30', '-i', appMark.still);
+  return args;
+}
+
 /**
- * Recorta `input` a partir de `offset` por `duration` segundos, aplicando as logos e recodificando.
- * @param {{bin:string, input:string, output:string, offset:number, duration:number, logos:Array<{file:string, duracao:number}>}} o
+ * Recorta `input` a partir de `offset` por `duration` segundos em 9:16, aplicando as logos e a
+ * marca da aplicação. Sempre recodifica (o recorte vertical exige).
+ * @param {{bin:string, input:string, output:string, offset:number, duration:number,
+ *   logos?:Array<{file:string, duracao:number, escala?:number}>, appMark?:{still:string, intro?:string|null, introSeconds?:number}|null}} o
  */
-export async function cutWithLogos({ bin, input, output, offset, duration, logos }) {
-  const size = await videoSize(bin, input);
+export async function cutVertical({ bin, input, output, offset, duration, logos = [], appMark = null }) {
   await runFfmpeg(bin, [
     '-ss', offset.toFixed(2), '-i', input,
-    ...logos.flatMap((l) => ['-i', l.file]),
+    ...markInputs({ logos, appMark }),
     '-t', duration.toFixed(2),
-    '-filter_complex', watermarkFilter(logos, size), '-map', '[v]',
+    '-filter_complex', verticalFilter({ logos, appMark }), '-map', '[v]',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-an',
     '-movflags', '+faststart', output,
   ], { timeoutMs: 180000 });
@@ -166,6 +216,11 @@ export class Logos {
     return (this.courts.get(id) ?? [])
       .filter((p) => this.index[p.id_patrocinador])
       .slice(0, MAX_LOGOS)
-      .map((p) => ({ nome: p.nome, duracao: p.duracao, file: path.join(this.dir, this.index[p.id_patrocinador].file) }));
+      .map((p) => ({
+        nome: p.nome,
+        duracao: p.duracao,
+        escala: normalizeScale(p.escala),
+        file: path.join(this.dir, this.index[p.id_patrocinador].file),
+      }));
   }
 }
