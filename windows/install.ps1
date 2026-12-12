@@ -108,6 +108,7 @@ function Aviso([string]$m) { Log "AVISO $m"; Linha "        ! $m" "Yellow" }
 function Falha([string]$m) {
   Log "ERRO  $m"
   Log "Instalação interrompida."
+  Reativar-Tarefa
   Limpar
   Write-Host "        × $m" -ForegroundColor Red
   Write-Host ""
@@ -122,6 +123,18 @@ function Concluir([string]$msg, [string]$cor = "Green") {
 }
 
 # ───────────────────────────── utilitários ─────────────────────────────
+# A tarefa fica desativada enquanto os arquivos são trocados: a vigia (a cada minuto) não pode
+# iniciar o agente no meio da cópia. Uma falha no meio do caminho reativa a tarefa.
+$script:TarefaDesativada = $false
+function Desativar-Tarefa {
+  if ((Rodar "schtasks /Change /DISABLE" { schtasks /Change /TN $Tarefa /DISABLE }) -eq 0) { $script:TarefaDesativada = $true }
+}
+function Reativar-Tarefa {
+  if (-not $script:TarefaDesativada) { return }
+  Rodar "schtasks /Change /ENABLE" { schtasks /Change /TN $Tarefa /ENABLE } | Out-Null
+  $script:TarefaDesativada = $false
+}
+
 function Parar-Agente {
   Rodar "schtasks /End /TN $Tarefa" { schtasks /End /TN $Tarefa } | Out-Null
   $n = 0
@@ -296,6 +309,7 @@ Log "ffmpeg: $ffmpeg"
 # 4) Para o agente (se estiver rodando) e copia os arquivos
 Passo "Copiando arquivos para $Destino"
 Progresso 0.05 "encerrando o agente"
+if ($inst.Tarefa) { Desativar-Tarefa }
 $parados = Parar-Agente
 if ($parados -gt 0) { Info "agente anterior encerrado ($parados processo(s))" }
 
@@ -384,6 +398,7 @@ Set-Content -Path $tmp -Value $xml -Encoding Unicode
 $c = Rodar "schtasks /Create" { schtasks /Create /TN $Tarefa /XML $tmp /F }
 Remove-Item $tmp -Force -ErrorAction SilentlyContinue
 if ($c -ne 0) { Falha "não foi possível criar a tarefa agendada (veja o log)" }
+$script:TarefaDesativada = $false   # a tarefa recriada já nasce ativa
 Ok "tarefa criada (inicia no boot, como SYSTEM)"
 Progresso 0.6
 $c = Rodar "schtasks /Run" { schtasks /Run /TN $Tarefa }
