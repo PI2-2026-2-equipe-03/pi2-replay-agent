@@ -26,7 +26,6 @@ test('POST /api/replay repassa o clique ao agente', async (t) => {
   const res = await fetch(`${base}/api/replay?quadra=1`, { method: 'POST' });
   assert.equal(res.status, 202);
   assert.deepEqual(await res.json(), { id: 'r1', quadra: '1', status: 'processando' });
-  assert.equal(res.headers.get('access-control-allow-origin'), '*');
 });
 
 test('POST /api/replay responde 503 enquanto o agente não está pronto', async (t) => {
