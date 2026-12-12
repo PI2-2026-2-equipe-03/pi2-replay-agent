@@ -1,8 +1,9 @@
-// Simulador do botão (ESP32):
-//   node src/button.js 1            # um clique na quadra 1
-//   node src/button.js              # interativo: digite o número da quadra + Enter
-//   node src/button.js 2 --every 45 --count 5
+// Simulador do botão (ESP32), para desenvolvimento:
+//   npm run button -- 1                      # um clique na quadra 1
+//   npm run button                           # interativo: digite o número da quadra + Enter
+//   npm run button -- 2 --every 45 --count 5
 import readline from 'node:readline';
+import { sleep } from '../src/util.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -13,7 +14,6 @@ const base = opt('url', 'http://localhost:8080');
 const quadra = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 const every = Number(opt('every', 0));
 const count = Number(opt('count', 1));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function press(q) {
   const at = new Date();
