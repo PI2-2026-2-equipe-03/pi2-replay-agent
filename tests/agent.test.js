@@ -2,7 +2,8 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Agent } from '../src/agent.js';
+import { Agent, LOW_DISK_BYTES } from '../src/agent.js';
+import { freeBytes } from '../src/util.js';
 import { ApiError } from '../src/api.js';
 import { logged, quiet, tmpDir, until } from './helpers.js';
 
@@ -313,4 +314,66 @@ test('a fila envia um replay por vez e ignora os que não estão pendentes', asy
   await Promise.all([agent.drain(), agent.drain()]);
   assert.equal(agent.api.createReplay.mock.callCount(), 1);
   assert.equal(agent.uploading, false);
+});
+
+test('erro definitivo também apaga os arquivos locais do replay', async (t) => {
+  const agent = makeAgent(t);
+  agent.api.uploadUrls = mock.fn(async () => { throw new ApiError(403, 'Recurso pertence a outra arena'); });
+  const r = pendingReplay(agent);
+  await agent.drain();
+  assert.equal(fs.existsSync(r.local_video), false);
+  assert.equal(fs.existsSync(r.local_thumb), false);
+});
+
+// ---- Manutenção: clipes antigos e disco ----
+
+/** Cria arquivos em data/clips e devolve o caminho de cada um. */
+function clipFiles(agent, names) {
+  const dir = agent.clipsDir();
+  fs.mkdirSync(dir, { recursive: true });
+  return names.map((n) => {
+    const file = path.join(dir, n);
+    fs.writeFileSync(file, n);
+    return file;
+  });
+}
+
+test('cleanupClips apaga sobras e vídeos que não serão enviados, e mantém os pendentes', (t) => {
+  const agent = makeAgent(t);
+  const r = pendingReplay(agent);
+  const [orphan, joined, failed] = clipFiles(agent, ['x.mp4', 'x.joined.ts', 'e.mp4']);
+  agent.queue.save({ id: 'e', quadra: 'Q1', pressed_at: new Date(), status: 'erro', local_video: failed });
+  agent.cleanupClips();
+  assert.ok(fs.existsSync(r.local_video) && fs.existsSync(r.local_thumb), 'pendente fica');
+  for (const f of [orphan, joined, failed]) assert.equal(fs.existsSync(f), false, path.basename(f));
+  assert.match(logged(logMock).at(-1), /3 arquivo\(s\) antigo\(s\) apagado\(s\)/);
+});
+
+test('cleanupClips com keep_local_clips mantém os arquivos da fila', (t) => {
+  const agent = makeAgent(t, { keep_local_clips: true });
+  const [sent, orphan] = clipFiles(agent, ['s.mp4', 'x.mp4']);
+  agent.queue.save({ id: 's', quadra: 'Q1', pressed_at: new Date(), status: 'enviado', local_video: sent });
+  agent.cleanupClips();
+  assert.ok(fs.existsSync(sent));
+  assert.equal(fs.existsSync(orphan), false);
+});
+
+test('cleanupClips sem a pasta de clipes não faz nada', (t) => {
+  assert.doesNotThrow(() => makeAgent(t).cleanupClips());
+});
+
+test('checkDisk registra só a mudança de estado do espaço em disco', (t) => {
+  const agent = makeAgent(t);
+  const low = freeBytes(agent.cfg.data_dir) < LOW_DISK_BYTES;
+  agent.lowDisk = !low; // parte do estado oposto ao real, para forçar uma transição
+  const before = logged(logMock).length;
+  agent.checkDisk();
+  agent.checkDisk();
+  const msgs = logged(logMock).slice(before);
+  assert.equal(msgs.length, 1, 'só registra na mudança de estado');
+  assert.match(msgs[0], low ? /pouco espaço em disco/ : /espaço em disco normalizado/);
+});
+
+test('status informa o espaço livre em disco', (t) => {
+  assert.ok(makeAgent(t).status().disco_livre_mb > 0);
 });
