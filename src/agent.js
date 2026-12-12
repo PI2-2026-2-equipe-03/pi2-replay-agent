@@ -8,10 +8,17 @@ import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
 import { Logos, appMarkFiles } from './watermark.js';
 import { log } from './log.js';
+import { createLimiter, freeBytes } from './util.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Intervalo para buscar de novo os patrocinadores (mudanças no cadastro sem reiniciar o agente).
-const SPONSORS_REFRESH_MS = 10 * 60_000;
+// Intervalo da manutenção: busca de novo os patrocinadores (mudanças no cadastro sem reiniciar o
+// agente) e confere o espaço em disco.
+const MAINTENANCE_MS = 10 * 60_000;
+// Recortes simultâneos: cada um recodifica o vídeo (libx264). Sem limite, cliques em várias quadras
+// ao mesmo tempo saturam a CPU e atrapalham os ffmpeg que gravam o buffer.
+const MAX_PARALLEL_CLIPS = 2;
+// Abaixo disso, o agente avisa no log (o buffer e os replays na fila dependem do disco).
+export const LOW_DISK_BYTES = 2 * 1024 ** 3;
 
 export class Agent {
   constructor(cfg) {
@@ -29,6 +36,8 @@ export class Agent {
     this.uploading = false;
     this.pending = [];
     this.attempts = new Map();
+    this.clipSlots = createLimiter(MAX_PARALLEL_CLIPS);
+    this.lowDisk = false;
   }
 
   /** Carrega quadras/câmeras da API (com cache local se a API estiver fora). */
@@ -104,7 +113,11 @@ export class Agent {
     const rc = await this.loadConfig();
     this.arenaName = rc.arena.nome;
     this.syncLogos(rc.quadras);
-    this.refreshTimer = setInterval(() => this.refreshSponsors(), SPONSORS_REFRESH_MS);
+    this.checkDisk();
+    this.refreshTimer = setInterval(() => {
+      this.refreshSponsors();
+      this.checkDisk();
+    }, MAINTENANCE_MS);
     this.refreshTimer.unref();
     for (const q of rc.quadras) {
       if (!q.camera) {
@@ -130,8 +143,59 @@ export class Agent {
     for (const r of this.queue.byStatus('processando')) {
       this.queue.save({ ...r, status: 'erro', error: 'agente reiniciou durante o recorte' });
     }
+    this.cleanupClips();
     for (const r of this.queue.byStatus('pendente')) this.enqueue(r.id);
     this.state = 'ok';
+  }
+
+  clipsDir() {
+    return path.join(this.cfg.data_dir, 'clips');
+  }
+
+  /**
+   * Apaga de data/clips o que não vai mais ser enviado: sobras de recortes interrompidos e vídeos
+   * de replays com erro. Mantém os pendentes e, com keep_local_clips, todos os da fila.
+   */
+  cleanupClips() {
+    const keep = new Set();
+    for (const r of this.queue.list(Infinity)) {
+      if (r.status !== 'pendente' && !this.cfg.keep_local_clips) continue;
+      for (const f of [r.local_video, r.local_thumb]) if (f) keep.add(path.resolve(f));
+    }
+    let names;
+    try {
+      names = fs.readdirSync(this.clipsDir());
+    } catch {
+      return;
+    }
+    let removed = 0;
+    for (const name of names) {
+      const file = path.resolve(this.clipsDir(), name);
+      if (keep.has(file)) continue;
+      try {
+        fs.rmSync(file, { force: true, recursive: true });
+        removed++;
+      } catch (e) {
+        log(`clipe antigo não apagado: ${name} (${e.code || e.message})`);
+      }
+    }
+    if (removed) log(`${removed} arquivo(s) antigo(s) apagado(s) de ${this.clipsDir()}`);
+  }
+
+  /** Avisa no log quando o espaço livre fica abaixo de LOW_DISK_BYTES (e quando volta ao normal). */
+  checkDisk() {
+    const free = freeBytes(this.cfg.data_dir);
+    if (free === null) return;
+    const low = free < LOW_DISK_BYTES;
+    if (low && !this.lowDisk) log(`ATENÇÃO: pouco espaço em disco (${Math.round(free / 1024 ** 2)} MB livres em ${this.cfg.data_dir})`);
+    if (!low && this.lowDisk) log(`espaço em disco normalizado (${Math.round(free / 1024 ** 2)} MB livres)`);
+    this.lowDisk = low;
+  }
+
+  /** Apaga o vídeo e a miniatura locais do replay, salvo com keep_local_clips. */
+  removeLocalFiles(r) {
+    if (this.cfg.keep_local_clips) return;
+    for (const f of [r.local_video, r.local_thumb]) if (f) fs.rmSync(f, { force: true });
   }
 
   stop() {
@@ -171,10 +235,10 @@ export class Agent {
 
   async process(r) {
     try {
-      const res = await makeClip({
+      const res = await this.clipSlots(() => makeClip({
         cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id,
         logos: this.logos.forCourt(r.quadra), appMark: this.appMark,
-      });
+      }));
       Object.assign(r, {
         clip_start: res.start,
         clip_end: res.end,
@@ -214,13 +278,11 @@ export class Agent {
           this.queue.save(r);
           this.attempts.delete(id);
           log(`[${this.name(r.quadra)}] ✔ replay disponível ${r.id} (${Date.now() - r.pressed_at}ms após o clique) ${r.video_url}`);
-          if (!this.cfg.keep_local_clips) {
-            fs.rmSync(r.local_video, { force: true });
-            if (r.local_thumb) fs.rmSync(r.local_thumb, { force: true });
-          }
+          this.removeLocalFiles(r);
         } catch (e) {
           if (e instanceof ApiError && e.permanent) {
             this.queue.save({ ...r, status: 'erro', error: e.message });
+            this.removeLocalFiles(r);
             log(`[${this.name(r.quadra)}] ✖ envio de ${r.id} recusado de forma definitiva: ${e.message}`);
             // Replay já criado no backend: descarta para não ficar 'pendente' até a retenção (best effort).
             if (r.id_replay) {
@@ -278,6 +340,7 @@ export class Agent {
   }
 
   status() {
+    const free = freeBytes(this.cfg.data_dir);
     return {
       agora: new Date().toISOString(),
       estado: this.state,
@@ -285,6 +348,7 @@ export class Agent {
       modo: 'API',
       destino: this.cfg.api_url,
       clip_seconds: this.cfg.clip_seconds,
+      disco_livre_mb: free === null ? null : Math.round(free / 1024 ** 2),
       cameras: this.order.map((q) => this.recorders.get(q).status()),
     };
   }
