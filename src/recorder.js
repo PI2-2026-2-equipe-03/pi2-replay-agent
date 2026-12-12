@@ -31,7 +31,7 @@ export class Recorder {
     this.cam = cam; // { quadra, name, source }
     this.dir = path.join(cfg.data_dir, 'buffer', sanitize(cam.quadra));
     this.logFile = path.join(cfg.data_dir, 'logs', `ffmpeg-${sanitize(cam.quadra)}.log`);
-    this.overlay = cfg.test_overlay;
+    this.overlay = true; // relógio na imagem da fonte de teste (desligado se o drawtext falhar)
     this.proc = null;
     this.running = false;
     this.restarts = 0;

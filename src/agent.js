@@ -344,7 +344,6 @@ export class Agent {
       agora: new Date().toISOString(),
       estado: this.state,
       arena: this.arenaName,
-      modo: 'API',
       destino: this.cfg.api_url,
       clip_seconds: this.cfg.clip_seconds,
       disco_livre_mb: free === null ? null : Math.round(free / 1024 ** 2),

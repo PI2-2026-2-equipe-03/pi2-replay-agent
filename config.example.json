@@ -13,6 +13,5 @@
   "latency_compensation_seconds": 0,
   "debounce_seconds": 10,
   "stall_seconds": 10,
-  "test_overlay": true,
   "keep_local_clips": false
 }

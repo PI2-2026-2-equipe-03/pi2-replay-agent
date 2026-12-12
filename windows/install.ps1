@@ -30,7 +30,6 @@ $ErrorActionPreference = "Continue"
 $Origem = Split-Path -Parent $PSScriptRoot
 $Tarefa = "ReplayAgent"
 $RegraFirewall = "Repeteco Replay Agent"
-$RegrasAntigas = @("Replay Agent")
 $Inicio = Get-Date
 
 $script:Operacao = "Instalação"
@@ -63,9 +62,7 @@ function Get-Instalacao {
     }
   }
   if ((Rodar "schtasks /Query /TN $Tarefa" { schtasks /Query /TN $Tarefa }) -eq 0) { $r.Tarefa = $true }
-  foreach ($nome in @($RegraFirewall) + $RegrasAntigas) {
-    if ((Rodar "netsh show rule '$nome'" { netsh advfirewall firewall show rule name="$nome" }) -eq 0) { $r.Firewall = $true }
-  }
+  if ((Rodar "netsh show rule '$RegraFirewall'" { netsh advfirewall firewall show rule name="$RegraFirewall" }) -eq 0) { $r.Firewall = $true }
   $r.Processos = (Processos-Agente).Count
   return $r
 }
@@ -257,9 +254,7 @@ Ok "suspensão, hibernação e desligamento de disco desativados (na tomada)"
 
 # 6) Firewall: botões (ESP32) na rede local
 Passo "Liberando a porta $Porta no firewall (rede privada)"
-foreach ($nome in @($RegraFirewall) + $RegrasAntigas) {
-  Rodar "netsh delete rule '$nome'" { netsh advfirewall firewall delete rule name="$nome" } | Out-Null
-}
+Rodar "netsh delete rule '$RegraFirewall'" { netsh advfirewall firewall delete rule name="$RegraFirewall" } | Out-Null
 Progresso 0.5
 $c = Rodar "netsh add rule '$RegraFirewall'" { netsh advfirewall firewall add rule name="$RegraFirewall" dir=in action=allow protocol=TCP localport=$Porta profile=private,domain }
 if ($c -ne 0) { Aviso "não foi possível criar a regra de firewall (veja o log)" } else { Ok "regra '$RegraFirewall' criada (TCP $Porta)" }

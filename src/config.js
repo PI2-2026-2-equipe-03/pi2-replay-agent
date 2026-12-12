@@ -26,7 +26,6 @@ const DEFAULTS = {
   latency_compensation_seconds: 0,
   debounce_seconds: 10, // igual ao intervalo mínimo entre replays da quadra no backend
   stall_seconds: 10,
-  test_overlay: true,
   keep_local_clips: false,
 };
 
@@ -41,9 +40,6 @@ export function loadConfig(file) {
   const raw = fs.readFileSync(cfgPath, 'utf8').replace(/^﻿/, ''); // remove BOM do Notepad
   const cfg = { ...DEFAULTS, ...JSON.parse(raw) };
 
-  if ('id_arena' in cfg && !cfg.codigo_arena) {
-    throw new Error('config.json: o campo id_arena foi substituído por codigo_arena (ex.: "ARENA-7K3P"), devolvido pelo backend junto com o token');
-  }
   if (!cfg.api_url || !cfg.agent_token || !cfg.codigo_arena) {
     throw new Error('config.json: preencha api_url, agent_token e codigo_arena');
   }

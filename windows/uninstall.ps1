@@ -15,7 +15,7 @@ param(
 
 $ErrorActionPreference = "Continue"
 $Tarefa = "ReplayAgent"
-$Regras = @("Repeteco Replay Agent", "Replay Agent")   # nome atual e o antigo
+$Regras = @("Repeteco Replay Agent")
 $Inicio = Get-Date
 
 $script:Operacao = "Remoção"

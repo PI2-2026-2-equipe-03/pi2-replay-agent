@@ -23,11 +23,6 @@ test('normaliza espaços e minúsculas do codigo_arena', (t) => {
   assert.equal(load(t, { ...base, codigo_arena: '  arena-7k3p ' }).codigo_arena, 'ARENA-7K3P');
 });
 
-test('avisa quando o config.json ainda usa id_arena', (t) => {
-  const { codigo_arena, ...old } = base;
-  assert.throws(() => load(t, { ...old, id_arena: '31000000-0000-0000-0000-000000000001' }), /id_arena foi substituído por codigo_arena/);
-});
-
 test('exige api_url, agent_token e codigo_arena', (t) => {
   for (const field of ['api_url', 'agent_token', 'codigo_arena']) {
     assert.throws(() => load(t, { ...base, [field]: '' }), /preencha api_url, agent_token e codigo_arena/, field);
