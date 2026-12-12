@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLimiter, freeBytes } from '../src/util.js';
+import { createLimiter, freeBytes, sleep, stamp } from '../src/util.js';
 import { tmpDir, until } from './helpers.js';
 
 /** Tarefa controlada pelo teste: só termina quando `finish` é chamado. */
@@ -37,4 +37,22 @@ test('createLimiter libera a vaga quando a tarefa falha', async () => {
 test('freeBytes mede o disco da pasta e devolve null se não conseguir', (t) => {
   assert.ok(freeBytes(tmpDir(t)) > 0);
   assert.equal(freeBytes('Z:/pasta/que/nao/existe/xyz'), null);
+});
+
+test('stamp formata data e hora locais com os separadores dados', () => {
+  const d = new Date(2026, 0, 5, 7, 8, 9);
+  assert.equal(stamp(d), '20260105-070809');
+  assert.equal(stamp(d, '-', ' ', ':'), '2026-01-05 07:08:09');
+});
+
+test('sleep espera o tempo pedido', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let done = false;
+  const waiting = sleep(1000).then(() => (done = true));
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.equal(done, false);
+  t.mock.timers.tick(1);
+  await waiting;
+  assert.equal(done, true);
 });
