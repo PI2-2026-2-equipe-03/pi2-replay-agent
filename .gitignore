@@ -14,3 +14,6 @@ cache/
 data/
 # Dependências de desenvolvimento (npm install)
 node_modules/
+
+# ffmpeg copiado pelo instalador (C:\ReplayAgent\bin), fora do controle de versão
+bin/

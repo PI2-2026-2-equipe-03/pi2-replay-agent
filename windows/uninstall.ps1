@@ -5,7 +5,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1
 #   powershell -ExecutionPolicy Bypass -File .\windows\uninstall.ps1 -Forcar     # sem confirmação
 #
-# Remove: tarefa agendada, regra de firewall, processos do agente e a pasta de instalação
+# Remove: tarefas agendadas (agente e atualização automática), regra de firewall, processos do agente e a pasta de instalação
 # (padrão C:\ReplayAgent), se existir.
 # Log de cada execução: C:\ProgramData\Repeteco\logs\uninstall-AAAAMMDD-HHMMSS.log
 param(
@@ -15,6 +15,7 @@ param(
 
 $ErrorActionPreference = "Continue"
 $Tarefa = "ReplayAgent"
+$TarefaUpdate = "ReplayAgentUpdate"
 $Regras = @("Repeteco Replay Agent")
 $Inicio = Get-Date
 
@@ -40,6 +41,7 @@ if ($LASTEXITCODE -ne 0) { Falha "Execute o PowerShell como Administrador." }
 $temPasta = Test-Path -LiteralPath $Destino
 Progresso 0.2 "tarefa agendada"
 $temTarefa = (Rodar "schtasks /Query" { schtasks /Query /TN $Tarefa }) -eq 0
+$temTarefaUpdate = (Rodar "schtasks /Query $TarefaUpdate" { schtasks /Query /TN $TarefaUpdate }) -eq 0
 Progresso 0.4 "firewall"
 $regrasAchadas = @()
 foreach ($nome in $Regras) {
@@ -60,10 +62,11 @@ if ($temPasta) {
 
 Info ("pasta {0}: {1}" -f $Destino, $(if ($temPasta) { "sim ($qtdArquivos arquivos, $tamanhoMB MB)" } else { "não existe" }))
 Info ("tarefa agendada '{0}': {1}" -f $Tarefa, $(if ($temTarefa) { "sim" } else { "não" }))
+Info ("tarefa agendada '{0}': {1}" -f $TarefaUpdate, $(if ($temTarefaUpdate) { "sim" } else { "não" }))
 Info ("regra de firewall: {0}" -f $(if ($regrasAchadas.Count) { $regrasAchadas -join ", " } else { "não" }))
 Info ("agente rodando: {0}" -f $(if ($procs.Count) { "sim ($($procs.Count) processo(s))" } else { "não" }))
 
-if (-not ($temPasta -or $temTarefa -or $regrasAchadas.Count -or $procs.Count)) {
+if (-not ($temPasta -or $temTarefa -or $temTarefaUpdate -or $regrasAchadas.Count -or $procs.Count)) {
   Concluir "Nada para remover: o Repeteco não está instalado." "Green"
   Log "nada para remover"
   Write-Host ""
@@ -85,15 +88,19 @@ if ($temPasta -and -not $Forcar) {
 
 # 2) Encerra o agente
 Passo "Encerrando o agente"
+# Primeiro a atualização automática, para ela não trocar o código nem reiniciar o agente no meio.
+if ($temTarefaUpdate) { Rodar "schtasks /End $TarefaUpdate" { schtasks /End /TN $TarefaUpdate } | Out-Null }
 $n = Parar-Agente
 if ($n -gt 0) { Ok "$n processo(s) encerrado(s)" } else { Ok "nenhum processo em execução" }
 
-# 3) Tarefa agendada
-Passo "Removendo a tarefa agendada '$Tarefa'"
-if ($temTarefa) {
-  if ((Rodar "schtasks /Delete" { schtasks /Delete /TN $Tarefa /F }) -eq 0) { Ok "tarefa removida" }
-  else { Aviso "não foi possível remover a tarefa (veja o log)" }
-} else { Ok "tarefa não existia" }
+# 3) Tarefas agendadas
+Passo "Removendo as tarefas agendadas"
+foreach ($t in @(@{ Nome = $Tarefa; Existe = $temTarefa }, @{ Nome = $TarefaUpdate; Existe = $temTarefaUpdate })) {
+  $nome = $t.Nome
+  if (-not $t.Existe) { Ok "tarefa '$nome' não existia"; continue }
+  if ((Rodar "schtasks /Delete $nome" { schtasks /Delete /TN $nome /F }) -eq 0) { Ok "tarefa '$nome' removida" }
+  else { Aviso "não foi possível remover a tarefa '$nome' (veja o log)" }
+}
 
 # 4) Firewall
 Passo "Removendo a regra de firewall"
