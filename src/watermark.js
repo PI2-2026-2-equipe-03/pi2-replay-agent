@@ -3,8 +3,8 @@
 // fixa da aplicação no canto superior direito (arte do pi2-frontend#184, em assets/marca-dagua).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { ROOT } from './config.js';
+import { runFfmpeg } from './ffmpeg.js';
 import { log } from './log.js';
 
 /** Resolução de saída do replay: vertical 9:16, perto da resolução real do recorte de uma câmera 1080p. */
@@ -25,25 +25,6 @@ export const APP_MARK_DIR = path.join(ROOT, 'assets', 'marca-dagua');
 const APP_MARK = { intro: 'marca-dagua-intro.webm', still: 'marca-dagua.png', x: 654 / 1080, y: 84 / 1920, fileWidth: 2160, introSeconds: 4.63 };
 
 const even = (n) => Math.max(2, 2 * Math.round(n / 2));
-
-/** Executa o ffmpeg e devolve o stderr; rejeita se sair com erro (exceto quando `allowFail`). */
-export function runFfmpeg(bin, args, { timeoutMs = 60000, allowFail = false, loglevel = 'error' } = {}) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(bin, ['-hide_banner', '-loglevel', loglevel, '-nostdin', '-y', ...args], { windowsHide: true });
-    let err = '';
-    p.stderr.on('data', (d) => (err += d));
-    const t = setTimeout(() => p.kill(), timeoutMs);
-    p.on('error', (e) => {
-      clearTimeout(t);
-      reject(e);
-    });
-    p.on('exit', (code) => {
-      clearTimeout(t);
-      if (code === 0 || allowFail) resolve(err);
-      else reject(new Error(err.trim().split('\n').slice(-3).join(' ') || `ffmpeg saiu com código ${code}`));
-    });
-  });
-}
 
 /** Escala do patrocinador (0 < escala <= 1); ausente ou inválida vale 1. */
 export const normalizeScale = (v) => (typeof v === 'number' && v > 0 && v <= 1 ? v : 1);

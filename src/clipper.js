@@ -2,10 +2,10 @@
 // logos dos patrocinadores e a marca da aplicação (ver watermark.js).
 import fs from 'node:fs';
 import path from 'node:path';
-import { cutVertical, runFfmpeg } from './watermark.js';
+import { cutVertical } from './watermark.js';
+import { runFfmpeg } from './ffmpeg.js';
 import { log } from './log.js';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { sleep } from './util.js';
 
 /**
  * Pedaços do buffer que cobrem [start, end]. Se o buffer ainda está enchendo, o início

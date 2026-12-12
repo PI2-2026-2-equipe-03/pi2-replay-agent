@@ -1,6 +1,20 @@
 // Utilitários gerais do agente.
 import fs from 'node:fs';
 
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/**
+ * Data e hora locais com os separadores dados: stamp(d) = "20261212-153000";
+ * stamp(d, '-', ' ', ':') = "2026-12-12 15:30:00".
+ */
+export function stamp(d, dateSep = '', middle = '-', timeSep = '') {
+  const date = [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join(dateSep);
+  const time = [pad(d.getHours()), pad(d.getMinutes()), pad(d.getSeconds())].join(timeSep);
+  return date + middle + time;
+}
+
 /**
  * Limita quantas tarefas rodam ao mesmo tempo: `run(fn)` espera uma vaga, executa `fn` e devolve o
  * resultado dela. As tarefas que chegam sem vaga esperam na ordem de chegada.
