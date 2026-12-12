@@ -24,7 +24,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
 5. **Envio:** o agente cria o replay na API (status `pendente`), recebe URLs pré-assinadas, envia o vídeo e a miniatura direto para o armazenamento e confirma o envio. A partir daí o replay fica `disponivel`.
 
-> O agente usa só a biblioteca padrão do Node.js (sem `npm install`) e o `ffmpeg`. Como não há nenhum executável próprio, ele roda mesmo com o Controle Inteligente de Aplicativos do Windows 11 ativado.
+> Para rodar, o agente usa só a biblioteca padrão do Node.js (sem `npm install`) e o `ffmpeg`. As dependências do `package.json` são só de desenvolvimento (lint). Como não há nenhum executável próprio, ele roda mesmo com o Controle Inteligente de Aplicativos do Windows 11 ativado.
 
 ## Estrutura
 
@@ -117,11 +117,15 @@ Saída esperada:
 A última linha é a chave do vídeo no R2. O armazenamento é privado: o app obtém o link temporário pelo backend (`GET /api/replays/:id`).
 Para testar sem DVR, cadastre na API câmeras com `identificador = 'test'`.
 
-## Testes
+## Testes e lint
 
 ```powershell
-npm test
+npm test          # testes
+npm install       # uma vez, para o lint
+npm run lint      # ESLint com as regras recomendadas
 ```
+
+O CI (`.github/workflows/ci.yml`) roda os testes no Windows e no Linux, com o `ffmpeg`, e o lint a cada push na `main` e em cada pull request. As mudanças de cada versão ficam no [CHANGELOG](CHANGELOG.md).
 
 Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exige Node 20 ou superior. Os testes ficam em `tests/` e não precisam de API, DVR nem câmeras: `fetch`, `Api` e `Recorder` são substituídos por dublês, e cada teste usa uma pasta temporária própria. Eles cobrem:
 
