@@ -60,7 +60,7 @@ function drawMsgs() { for (const q in msgs) { const el = document.getElementById
 async function refresh() {
   try {
     const [st, reps] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/replays').then(r => r.json())]);
-    $('#meta').textContent = (st.estado && st.estado !== 'ok' ? `⚠ ${st.estado} · ` : '') + `arena: ${st.arena || '–'} · API: ${st.destino} · janela: ${st.clip_seconds}s antes do clique` + (st.disco_livre_mb != null ? ` · disco livre: ${(st.disco_livre_mb / 1024).toFixed(1)} GB` : '');
+    $('#meta').textContent = (st.estado && st.estado !== 'ok' ? `⚠ ${st.estado} · ` : '') + `v${st.versao} · arena: ${st.arena || '–'} · API: ${st.destino} · janela: ${st.clip_seconds}s antes do clique` + (st.disco_livre_mb != null ? ` · disco livre: ${(st.disco_livre_mb / 1024).toFixed(1)} GB` : '');
     const cams = $('#cams');
     if (!cams.children.length && st.cameras.length) {
       cams.innerHTML = st.cameras.map(c => `
