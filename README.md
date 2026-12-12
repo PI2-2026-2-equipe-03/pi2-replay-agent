@@ -43,7 +43,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/config.js` · `src/log.js` · `src/util.js` | Configuração (e versão, lida do `package.json`), log e utilitários |
 | `public/index.html` | Painel local (http://localhost:8080) |
 | `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`) e prévia visual do replay (`npm run preview:watermark`) |
-| `windows/` | Instalação como tarefa agendada do Windows (`common.ps1` reúne o que o instalador e a remoção compartilham) |
+| `windows/` | Instalação como tarefa agendada do Windows, atualização automática (`update.ps1`) e `common.ps1`, com o que esses scripts compartilham |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
 | `data/` | Gerado em execução: buffer, clipes, fila, logos e logs |
 
@@ -189,23 +189,39 @@ O instalador:
 1. Verifica se já existe uma instalação (pasta, tarefa, firewall e processos). Se houver, pergunta se deve **[A]tualizar** (mantém `config.json` e `data\`), **[R]einstalar** do zero ou **[C]ancelar**. Para rodar sem perguntas, use `-Modo Atualizar` ou `-Modo Reinstalar`.
 2. Instala o Node.js LTS e o ffmpeg via `winget`, se faltarem.
 3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`) e restringe o acesso à pasta a Administradores e SYSTEM: o código roda como SYSTEM e o `config.json` guarda o token e a senha do DVR.
-4. Desativa a suspensão e a hibernação na tomada.
-5. Libera a porta 8080 no firewall (rede privada), para os botões.
-6. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login. Uma vigia tenta iniciá-la a cada minuto, o que a relança se o agente cair.
-7. Inicia o agente e mostra o estado das câmeras.
+4. Prepara a [atualização automática](#atualização-automática): instala o Git via `winget`, se faltar, e transforma a pasta num repositório Git na tag da versão instalada.
+5. Desativa a suspensão e a hibernação na tomada.
+6. Libera a porta 8080 no firewall (rede privada), para os botões.
+7. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login. Uma vigia tenta iniciá-la a cada minuto, o que a relança se o agente cair. Cria também a tarefa **ReplayAgentUpdate**, da atualização automática.
+8. Inicia o agente e mostra o estado das câmeras.
 
 Na BIOS do PC, ative **Restore on AC Power Loss = Power On**, para que ele volte sozinho depois de uma queda de energia.
 
-**Atualizar:** rode o `install.cmd` de novo a partir da pasta com a versão nova e escolha **[A]tualizar**.
+**Atualizar:** é automático (veja abaixo). Para forçar uma versão, ou quando o instalador mudar, rode o `install.cmd` de novo a partir da pasta com a versão nova e escolha **[A]tualizar**.
 
-**Remover:** dê duplo clique em `uninstall.cmd` (ou rode `windows\uninstall.ps1`; use `-Forcar` para pular a confirmação). Ele encerra o agente, remove a tarefa e a regra de firewall e apaga a pasta `C:\ReplayAgent`, incluindo os replays ainda não enviados.
+**Remover:** dê duplo clique em `uninstall.cmd` (ou rode `windows\uninstall.ps1`; use `-Forcar` para pular a confirmação). Ele encerra o agente, remove as duas tarefas e a regra de firewall e apaga a pasta `C:\ReplayAgent`, incluindo os replays ainda não enviados.
 
 Comandos úteis (no PowerShell como Administrador, porque a pasta é restrita):
 ```powershell
 schtasks /Query /TN ReplayAgent /V /FO LIST                      # estado da tarefa
 schtasks /End /TN ReplayAgent; schtasks /Run /TN ReplayAgent     # reiniciar o agente
 Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait -Encoding UTF8   # log ao vivo
+schtasks /Run /TN ReplayAgentUpdate                              # procurar atualização agora
+Get-Content C:\ProgramData\Repeteco\logs\update.log -Tail 20 -Encoding UTF8  # log da atualização
 ```
+
+### Atualização automática
+
+A tarefa **ReplayAgentUpdate** roda `windows\update.ps1` como SYSTEM a cada 15 minutos. O PC não precisa estar exposto na rede: é ele quem busca a versão nova no GitHub (repositório público, sem credencial).
+
+1. Busca as tags e escolhe a versão publicada mais nova (`vX.Y.Z`). Só avança: nunca volta para uma versão mais antiga.
+2. Só continua com o agente ocioso: nenhum recorte em andamento e nenhum clique nos últimos 10 minutos (`/api/status`). Se não, tenta de novo na próxima execução.
+3. Desativa a tarefa do agente, encerra o agente, troca o código (`git checkout` da tag) e inicia o agente de novo. `config.json`, `data\` e `bin\` ficam fora do Git e não são tocados.
+4. Confere se o agente responde com a versão nova em até 90 s. Se não responder, volta para a versão anterior e não tenta mais aquela versão (`data\update-falhou.txt`) até sair uma mais nova.
+
+**Publicar uma versão:** atualize a versão no `package.json` e no [CHANGELOG](CHANGELOG.md), faça o merge na `main` e crie a tag `vX.Y.Z` no commit do merge (`git tag v0.5.0 && git push origin v0.5.0`). As arenas atualizam em até 15 minutos, quando estiverem ociosas.
+
+A atualização fica desligada (o agente funciona normalmente) quando o Git não está disponível, quando o PC não acessa o GitHub, ou quando a versão instalada não tem tag publicada (versão de desenvolvimento). Ela também é suspensa se algum arquivo do agente for alterado à mão em `C:\ReplayAgent`. Mudanças no instalador (tarefas, firewall, energia) continuam exigindo rodar o `install.cmd`.
 
 ## Logs
 
@@ -215,6 +231,7 @@ Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait -Encoding UTF8   #
 | `data\logs\ffmpeg-<id_camera>.log` | Saída do `ffmpeg` de cada câmera |
 | `C:\ProgramData\Repeteco\logs\install-*.log` | Cada execução do instalador, com a saída dos comandos |
 | `C:\ProgramData\Repeteco\logs\uninstall-*.log` | Cada execução da remoção |
+| `C:\ProgramData\Repeteco\logs\update.log` | Atualização automática: versões encontradas, adiamentos, trocas e voltas. Acima de 1 MB, o anterior vira `update.log.1` |
 
 Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continuarem disponíveis depois de uma remoção.
 
