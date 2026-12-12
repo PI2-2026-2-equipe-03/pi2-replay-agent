@@ -347,6 +347,14 @@ try {
 Ok "arquivos copiados"
 if ($acao -eq "Atualizar") { Info "dados mantidos em $Destino\data (fila de envios, clipes e logs)" }
 
+# Permissões: só Administradores e SYSTEM. Uma pasta criada na raiz do C:\ herda "Modificar" para
+# Usuários autenticados: qualquer usuário do PC poderia alterar o código (executado como SYSTEM)
+# e ler o token do config.json. SIDs em vez de nomes, que mudam com o idioma do Windows.
+Progresso 0.95 "restringindo as permissões da pasta"
+$c = Rodar "icacls $Destino (só Administradores e SYSTEM)" { icacls $Destino /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" /Q }
+if ($c -ne 0) { Falha "não foi possível restringir as permissões de $Destino (veja o log)" }
+Ok "acesso à pasta restrito a Administradores e SYSTEM"
+
 # 5) Energia: nunca dormir/hibernar na tomada
 Passo "Ajustando energia (sem suspensão/hibernação)"
 Rodar "powercfg standby-timeout-ac 0" { powercfg /change standby-timeout-ac 0 } | Out-Null
