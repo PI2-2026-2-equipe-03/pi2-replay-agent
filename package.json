@@ -8,8 +8,15 @@
     "start": "node src/index.js",
     "button": "node tools/button.js",
     "preview:watermark": "node tools/watermark-preview.js",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint ."
   },
-  "engines": { "node": ">=20" },
-  "dependencies": {}
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
 }

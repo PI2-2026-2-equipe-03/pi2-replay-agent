@@ -12,3 +12,5 @@ cache/
 
 # Ignora os dados gerados em execução (buffer, recortes, fila local, cache da configuração da API)
 data/
+# Dependências de desenvolvimento (npm install)
+node_modules/
