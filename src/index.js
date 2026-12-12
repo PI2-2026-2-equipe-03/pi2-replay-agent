@@ -63,5 +63,12 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
     setTimeout(() => process.exit(0), 500);
   });
 }
-process.on('uncaughtException', (e) => log(`erro não tratado: ${e.stack || e}`));
-process.on('unhandledRejection', (e) => log(`promessa rejeitada: ${e?.stack || e}`));
+// Erro não tratado deixa o agente num estado desconhecido: registra, encerra os ffmpeg e sai com
+// erro. A tarefa agendada inicia o agente de novo (vigia a cada minuto).
+function crash(kind, e) {
+  log(`${kind}: ${e?.stack || e}. Encerrando para a tarefa agendada reiniciar o agente.`);
+  agent.stop();
+  process.exit(1);
+}
+process.on('uncaughtException', (e) => crash('erro não tratado', e));
+process.on('unhandledRejection', (e) => crash('promessa rejeitada', e));
