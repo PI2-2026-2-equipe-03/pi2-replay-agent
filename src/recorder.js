@@ -145,7 +145,7 @@ export class Recorder {
       const start = parseSegName(name);
       if (!start) continue;
       const p = path.join(this.dir, name);
-      let mtime = null;
+      let mtime;
       try {
         mtime = fs.statSync(p).mtime;
       } catch {

@@ -37,7 +37,7 @@ export function loadConfig(file) {
   if (!fs.existsSync(cfgPath)) {
     throw new Error(`config.json não encontrado em ${cfgPath} (copie de config.example.json)`);
   }
-  const raw = fs.readFileSync(cfgPath, 'utf8').replace(/^﻿/, ''); // remove BOM do Notepad
+  const raw = fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''); // remove BOM do Notepad
   const cfg = { ...DEFAULTS, ...JSON.parse(raw) };
 
   if (!cfg.api_url || !cfg.agent_token || !cfg.codigo_arena) {
