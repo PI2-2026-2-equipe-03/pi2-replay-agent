@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { loadConfig } from './config.js';
-import { closeLog, initLog, log } from './log.js';
+import { initLog, log } from './log.js';
 import { Agent } from './agent.js';
 import { startServer } from './server.js';
 import { acquireInstanceLock } from './instance.js';
@@ -19,9 +19,8 @@ execFile(cfg.ffmpeg, ['-version'], { windowsHide: true }, (err, out) => {
 });
 
 // Erros de inicialização que repetir não resolve: registra e encerra sem subir as câmeras.
-async function fatal(message) {
+function fatal(message) {
   log(`não foi possível iniciar: ${message}`);
-  await closeLog();
   process.exit(1);
 }
 
@@ -29,7 +28,7 @@ async function fatal(message) {
 try {
   acquireInstanceLock(cfg.data_dir);
 } catch (e) {
-  await fatal(e.message);
+  fatal(e.message);
 }
 
 const agent = new Agent(cfg);
@@ -37,7 +36,7 @@ const agent = new Agent(cfg);
 try {
   await startServer(agent, cfg.listen_port);
 } catch (e) {
-  await fatal(e.code === 'EADDRINUSE'
+  fatal(e.code === 'EADDRINUSE'
     ? `porta ${cfg.listen_port} em uso; outro agente já está rodando? Encerre-o ou mude listen_port no config.json`
     : `não foi possível abrir a porta ${cfg.listen_port}: ${e.message}`);
 }
