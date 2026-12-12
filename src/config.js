@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Versão do agente: a do package.json (fonte única). */
+export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 // Mesmo formato gerado pelo backend: alfabeto de 32 caracteres, sem os ambíguos 0, O, 1 e I.
 const ARENA_CODE = /^ARENA-[2-9A-HJ-NP-Z]{4}$/;
