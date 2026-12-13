@@ -186,7 +186,7 @@ export class Logos {
       await this.validate(tmp);
     } catch (e) {
       fs.rmSync(tmp, { force: true });
-      throw new Error(`imagem inválida (${e.message})`);
+      throw new Error(`imagem inválida (${e.message})`, { cause: e });
     }
     fs.renameSync(tmp, path.join(this.dir, file));
     return file;

@@ -50,7 +50,7 @@ export class Agent {
         return rc;
       } catch (e) {
         if (e instanceof ApiError && e.permanent) {
-          throw new Error(`API recusou a configuração da arena ${this.cfg.codigo_arena}: ${e.message}`);
+          throw new Error(`API recusou a configuração da arena ${this.cfg.codigo_arena}: ${e.message}`, { cause: e });
         }
         const cached = this.readCachedConfig(cache);
         if (cached) {

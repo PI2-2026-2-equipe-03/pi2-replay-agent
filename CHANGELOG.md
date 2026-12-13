@@ -1,0 +1,42 @@
+# Changelog
+
+Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/). Cada versão publicada recebe uma tag `vX.Y.Z`.
+
+## [Não lançado]
+
+### Adicionado
+- Replay vertical 9:16 (720x1280) com as logos dos patrocinadores em grade e a marca da aplicação (#11).
+- Logos dos patrocinadores da quadra no replay, com cache local e prévia visual (#9).
+- Suíte de testes automatizados com `node:test` (#6).
+- Limite de 2 recortes simultâneos, para não saturar a CPU que grava o buffer.
+- Limpeza dos clipes que não serão mais enviados e aviso de pouco espaço em disco (`disco_livre_mb` no `/api/status`).
+- CI no GitHub Actions (testes no Windows e no Linux, e lint) e ESLint (`npm run lint`).
+
+### Alterado
+- O `agent.log` é rotacionado por tamanho durante a execução, e não só ao iniciar.
+- Erro não tratado encerra o agente para a tarefa agendada reiniciá-lo; a vigia da tarefa passou de 5 para 1 minuto.
+- Campos numéricos inválidos no `config.json` impedem o início, com o nome do campo no log.
+- Simulador do botão e prévia visual movidos para `tools/`; o painel passou a se chamar "Painel do agente".
+- Instalador e remoção compartilham `windows/common.ps1`.
+
+### Removido
+- Campo `modo` do `/api/status`, aviso de migração do `id_arena`, opção `test_overlay` e a regra de firewall antiga "Replay Agent".
+
+### Segurança
+- A pasta de instalação fica restrita a Administradores e SYSTEM. Antes, qualquer usuário do PC podia alterar o código, que roda como SYSTEM, e ler o token.
+- O servidor local não envia mais cabeçalhos CORS. Pela rede local, só o endpoint do botão responde.
+
+## [0.4.1] - 2026-11-28
+
+### Corrigido
+- Impede agentes duplicados na mesma pasta `data` e encerra `ffmpeg` órfãos de um agente encerrado à força (#5).
+
+## [0.4.0] - 2026-11-28
+
+### Alterado
+- A arena é identificada pelo `codigo_arena` (`ARENA-XXXX`) no `config.json`, no lugar do `id_arena` (#2).
+
+## [0.3.0] - 2026-11-27
+
+### Adicionado
+- Versão inicial: buffer por câmera, recorte dos últimos 30 s, fila persistente, envio pela API Repeteco e instalação como tarefa agendada.
