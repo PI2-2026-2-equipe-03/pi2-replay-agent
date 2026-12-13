@@ -183,7 +183,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 O instalador:
 1. Verifica se já existe uma instalação (pasta, tarefa, firewall e processos). Se houver, pergunta se deve **[A]tualizar** (mantém `config.json` e `data\`), **[R]einstalar** do zero ou **[C]ancelar**. Para rodar sem perguntas, use `-Modo Atualizar` ou `-Modo Reinstalar`.
 2. Instala o Node.js LTS e o ffmpeg via `winget`, se faltarem.
-3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`).
+3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`) e restringe o acesso à pasta a Administradores e SYSTEM: o código roda como SYSTEM e o `config.json` guarda o token e a senha do DVR.
 4. Desativa a suspensão e a hibernação na tomada.
 5. Libera a porta 8080 no firewall (rede privada), para os botões.
 6. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login, e é relançada se cair.
@@ -195,7 +195,7 @@ Na BIOS do PC, ative **Restore on AC Power Loss = Power On**, para que ele volte
 
 **Remover:** dê duplo clique em `uninstall.cmd` (ou rode `windows\uninstall.ps1`; use `-Forcar` para pular a confirmação). Ele encerra o agente, remove a tarefa e a regra de firewall e apaga a pasta `C:\ReplayAgent`, incluindo os replays ainda não enviados.
 
-Comandos úteis:
+Comandos úteis (no PowerShell como Administrador, porque a pasta é restrita):
 ```powershell
 schtasks /Query /TN ReplayAgent /V /FO LIST                      # estado da tarefa
 schtasks /End /TN ReplayAgent; schtasks /Run /TN ReplayAgent     # reiniciar o agente
@@ -232,7 +232,7 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 
 ## Endpoints
 
-**Locais** (servidos pelo agente na porta 8080):
+**Locais** (servidos pelo agente na porta 8080). Pela rede local, só o endpoint do botão responde; as demais rotas respondem `403` fora deste PC. Não há cabeçalhos CORS: um site aberto no navegador não consegue chamar o agente.
 
 | Método | Rota | Uso |
 |---|---|---|

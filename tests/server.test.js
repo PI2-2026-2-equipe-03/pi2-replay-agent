@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from '../src/server.js';
+import os from 'node:os';
+import { isLocal, startServer } from '../src/server.js';
 
 /** Agente falso: o servidor só depende destes métodos. */
 function fakeAgent(overrides = {}) {
@@ -26,7 +27,13 @@ test('POST /api/replay repassa o clique ao agente', async (t) => {
   const res = await fetch(`${base}/api/replay?quadra=1`, { method: 'POST' });
   assert.equal(res.status, 202);
   assert.deepEqual(await res.json(), { id: 'r1', quadra: '1', status: 'processando' });
-  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+});
+
+test('não envia cabeçalhos CORS', async (t) => {
+  const base = await serve(t);
+  for (const res of [await fetch(`${base}/api/status`), await fetch(`${base}/api/replay?quadra=1`, { method: 'POST' })]) {
+    assert.equal(res.headers.get('access-control-allow-origin'), null);
+  }
 });
 
 test('POST /api/replay responde 503 enquanto o agente não está pronto', async (t) => {
@@ -71,4 +78,23 @@ test('startServer rejeita com EADDRINUSE quando a porta já está em uso', async
   const base = await serve(t);
   const port = Number(new URL(base).port);
   await assert.rejects(startServer(fakeAgent(), port), { code: 'EADDRINUSE' });
+});
+
+test('isLocal aceita só endereços de loopback', () => {
+  for (const a of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) assert.equal(isLocal(a), true, a);
+  for (const a of ['192.168.1.30', '::ffff:192.168.1.30', '10.0.0.5', '', undefined]) assert.equal(isLocal(a), false, String(a));
+});
+
+// Endereço IPv4 deste PC na rede local, para simular um acesso vindo de outro dispositivo.
+const lanAddress = Object.values(os.networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+
+test('pela rede local, só o endpoint do botão responde', { skip: !lanAddress && 'sem interface de rede local' }, async (t) => {
+  const port = new URL(await serve(t)).port;
+  const base = `http://${lanAddress}:${port}`;
+  assert.equal((await fetch(`${base}/api/replay?quadra=1`, { method: 'POST' })).status, 202);
+  for (const route of ['/', '/api/status', '/api/replays', '/api/replays/r1']) {
+    const res = await fetch(base + route);
+    assert.equal(res.status, 403, route);
+    assert.equal((await res.json()).error.code, 'FORBIDDEN');
+  }
 });

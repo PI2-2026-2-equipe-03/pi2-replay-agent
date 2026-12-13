@@ -1,14 +1,22 @@
-// HTTP local: botão (POST /api/replay?quadra=…), status, lista e painel de teste.
+// HTTP local: botão (POST /api/replay?quadra=…), status, lista e painel.
+// Só o endpoint do botão atende a rede local; o painel e as rotas de leitura atendem só este PC.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** A requisição veio deste PC (loopback)? */
+export const isLocal = (address) => LOOPBACK.has(address);
+
 export function startServer(agent, port) {
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'));
 
+  // Sem cabeçalhos CORS: o painel é servido pela mesma origem, e um site aberto no navegador do PC
+  // não deve conseguir disparar replays nem ler o estado do agente.
   const send = (res, code, body) => {
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' });
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(body, null, 2));
   };
   // Mesmo formato de erro do backend: { error: { code, message } }
@@ -23,6 +31,7 @@ export function startServer(agent, port) {
         const r = agent.press(url.searchParams.get('quadra') || '');
         return send(res, r.code, r.body);
       }
+      if (!isLocal(req.socket.remoteAddress)) return fail(res, 403, 'FORBIDDEN', 'Disponível só no PC do agente');
       if (url.pathname === '/api/status') return send(res, 200, agent.status());
       if (url.pathname === '/api/replays') return send(res, 200, agent.replays());
       if (url.pathname.startsWith('/api/replays/')) {
