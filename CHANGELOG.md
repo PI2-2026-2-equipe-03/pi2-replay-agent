@@ -4,6 +4,8 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-13
+
 ### Adicionado
 - Replay vertical 9:16 (720x1280) com as logos dos patrocinadores em grade e a marca da aplicação (#11).
 - Logos dos patrocinadores da quadra no replay, com cache local e prévia visual (#9).
