@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { Logos, MAX_LOGOS, cutWithLogos, watermarkFilter } from '../src/watermark.js';
-import { makeClip } from '../src/clipper.js';
+import { Logos, MAX_LOGOS, appMarkFiles, cutVertical, logoSlots, normalizeScale, verticalFilter } from '../src/watermark.js';
+import { cutAttempts, makeClip } from '../src/clipper.js';
 import { logged, quiet, tmpDir } from './helpers.js';
 
 const logMock = quiet();
@@ -14,22 +14,69 @@ const noFfmpeg = spawnSync(FFMPEG, ['-version'], { windowsHide: true }).status !
 
 const sponsor = (id, extra = {}) => ({ id_patrocinador: id, nome: `Patrocinador ${id}`, foto_url: `http://x/${id}.png`, duracao: 10, ...extra });
 
-// ---- Filtro do ffmpeg ----
+// ---- Layout e filtro do ffmpeg (replay vertical) ----
 
-test('watermarkFilter distribui as logos em fatias iguais na faixa de baixo', () => {
-  const filter = watermarkFilter([{ duracao: 10 }, { duracao: 30 }], { width: 1280, height: 720 });
-  const parts = filter.split(';');
-  // Caixa de cada logo: 80% da fatia (640 px) por 12% da altura, preservando a proporção.
-  assert.equal(parts[0], '[1:v]scale=w=512:h=86:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l0]');
-  assert.match(parts[1], /^\[2:v\]scale=w=512:h=86/);
-  // Centro de cada fatia, faixa a 10% da borda de baixo; cada logo some ao fim da sua duração.
-  assert.equal(parts[2], "[0:v][l0]overlay=x=320-w/2:y=562+(86-h)/2:enable='lt(t,10)'[v0]");
-  assert.equal(parts[3], "[v0][l1]overlay=x=960-w/2:y=562+(86-h)/2:enable='lt(t,30)',format=yuv420p[v]");
+test('logoSlots monta uma grade de até 2x2 na faixa de baixo, centralizando a linha com uma logo', () => {
+  // 720x1280: faixa de 68% a 82% da altura (870 a 1050 px), células com metade da largura.
+  assert.deepEqual(logoSlots(1), [{ cx: 360, cy: 960, boxW: 288, boxH: 144 }]);
+  assert.deepEqual(logoSlots(2).map((s) => [s.cx, s.cy]), [[180, 960], [540, 960]]);
+  const three = logoSlots(3);
+  assert.deepEqual(three.map((s) => [s.cx, s.cy]), [[180, 915], [540, 915], [360, 1005]]);
+  assert.ok(three.every((s) => s.boxW === 288 && s.boxH === 72), 'duas linhas: caixa com metade da altura');
+  assert.deepEqual(logoSlots(4).map((s) => [s.cx, s.cy]), [[180, 915], [540, 915], [180, 1005], [540, 1005]]);
 });
 
-test('watermarkFilter com uma logo centraliza no vídeo', () => {
-  const filter = watermarkFilter([{ duracao: 5 }], { width: 1920, height: 1080 });
-  assert.match(filter, /overlay=x=960-w\/2:.*enable='lt\(t,5\)',format=yuv420p\[v\]$/);
+test('normalizeScale aceita 0 < escala <= 1 e usa 1 no resto', () => {
+  assert.equal(normalizeScale(0.75), 0.75);
+  assert.equal(normalizeScale(1), 1);
+  for (const v of [undefined, null, 0, -0.5, 1.5, '0.5', NaN]) assert.equal(normalizeScale(v), 1, String(v));
+});
+
+test('verticalFilter recorta o centro em 9:16 e aplica as logos com escala e duração', () => {
+  const parts = verticalFilter({ logos: [{ duracao: 10 }, { duracao: 30, escala: 0.5 }] }).split(';');
+  assert.equal(parts[0], "[0:v]crop=w='min(iw,trunc(ih*9/16/2)*2)':h='min(ih,trunc(iw*16/9/2)*2)',scale=720:1280,setsar=1[base]");
+  // Caixa de 288x144 (uma linha); a escala 0,5 reduz a caixa da segunda logo, mantendo a proporção.
+  assert.equal(parts[1], '[1:v]scale=w=288:h=144:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l0]');
+  assert.match(parts[2], /^\[base\]\[l0\]overlay=x=180-w\/2:y=960-h\/2:enable='lt\(t,10\)'\[m2\]$/);
+  assert.equal(parts[3], '[2:v]scale=w=144:h=72:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l1]');
+  assert.match(parts[4], /overlay=x=540-w\/2:y=960-h\/2:enable='lt\(t,30\)'/);
+  assert.equal(parts.at(-1), '[m4]format=yuv420p[v]');
+});
+
+test('verticalFilter sem imagens só recorta, e a marca da aplicação troca a animação pelo PNG', () => {
+  assert.equal(verticalFilter().split(';').at(-1), '[base]format=yuv420p[v]');
+
+  // Com uma logo: clipe na entrada 2 e PNG na entrada 3, reduzidos a 1/3 (arte em 2x para 1080).
+  const parts = verticalFilter({ logos: [{ duracao: 10 }], appMark: { intro: 'i.webm', still: 's.png', introSeconds: 4.63 } }).split(';');
+  assert.equal(parts[3], '[2:v]scale=w=iw*0.33333:h=ih*0.33333,format=rgba[ai]');
+  assert.match(parts[4], /\[ai\]overlay=x=436:y=56:eof_action=pass/);
+  assert.equal(parts[5], '[3:v]scale=w=iw*0.33333:h=ih*0.33333,format=rgba[as]');
+  assert.match(parts[6], /\[as\]overlay=x=436:y=56:enable='gte\(t,4.63\)'/);
+
+  // Sem o clipe, o PNG aparece desde o início.
+  const still = verticalFilter({ appMark: { intro: null, still: 's.png' } }).split(';');
+  assert.equal(still[1], '[1:v]scale=w=iw*0.33333:h=ih*0.33333,format=rgba[as]');
+  assert.match(still[2], /overlay=x=436:y=56\[/);
+});
+
+test('cutAttempts tenta sem a animação e depois sem imagens, e só quando faz sentido', () => {
+  const logos = [{ file: 'a.png', duracao: 10 }];
+  const app = { intro: 'i.webm', still: 's.png' };
+  const full = cutAttempts(logos, app);
+  assert.deepEqual(full.map((a) => a.label), ['completo', 'sem a animação da marca', "sem a marca d'água"]);
+  assert.equal(full[1].appMark.intro, null);
+  assert.equal(full[1].appMark.still, 's.png');
+  assert.deepEqual(cutAttempts(logos, null).map((a) => a.label), ['completo', "sem a marca d'água"]);
+  assert.deepEqual(cutAttempts([], null).map((a) => a.label), ['completo']);
+});
+
+test('appMarkFiles encontra a arte do repositório e exige o PNG final', (t) => {
+  const repo = appMarkFiles();
+  assert.ok(repo && fs.existsSync(repo.still) && fs.existsSync(repo.intro), 'assets/marca-dagua presente');
+  const dir = tmpDir(t);
+  assert.equal(appMarkFiles(dir), null, 'sem o PNG, sem marca');
+  fs.writeFileSync(path.join(dir, 'marca-dagua.png'), 'x');
+  assert.deepEqual(appMarkFiles(dir), { still: path.join(dir, 'marca-dagua.png'), intro: null, introSeconds: 4.63 });
 });
 
 // ---- Cache das logos ----
@@ -110,10 +157,12 @@ test(`forCourt usa no máximo ${MAX_LOGOS} logos, na ordem da API`, async (t) =>
   const srv = await logoServer(t);
   const logos = new Logos({ data_dir: tmpDir(t), ffmpeg: FFMPEG }, { validate: async () => {} });
   const ids = ['A', 'B', 'C', 'D', 'E'];
-  await logos.sync([court('Q1', ids.map((id, i) => sponsor(id, { foto_url: srv.url(`/png/${id}`), duracao: i + 1 })))]);
+  const escalas = [0.5, undefined, 2, 1, 1];
+  await logos.sync([court('Q1', ids.map((id, i) => sponsor(id, { foto_url: srv.url(`/png/${id}`), duracao: i + 1, escala: escalas[i] })))]);
   const ready = logos.forCourt('Q1');
   assert.deepEqual(ready.map((l) => l.nome), ['A', 'B', 'C', 'D'].map((id) => `Patrocinador ${id}`));
   assert.deepEqual(ready.map((l) => l.duracao), [1, 2, 3, 4]);
+  assert.deepEqual(ready.map((l) => l.escala), [0.5, 1, 1, 1], 'escala ausente ou inválida vale 1');
   assert.deepEqual(logos.forCourt('Q-sem-patrocinador'), []);
 });
 
@@ -128,6 +177,9 @@ const ff = (...args) => {
 /** Cor RGB de um pixel do vídeo no instante `t`. */
 const pixel = (video, t, x, y) => [...ff('-ss', String(t), '-i', video, '-frames:v', '1', '-vf', `format=rgb24,crop=1:1:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-')];
 
+/** Resolução do vídeo, lida do cabeçalho que o ffmpeg imprime. */
+const size = (video) => /Video:.*?\b(\d{2,5}x\d{2,5})\b/.exec(String(spawnSync(FFMPEG, ['-hide_banner', '-i', video], { windowsHide: true }).stderr))?.[1];
+
 const near = (actual, expected, label) =>
   assert.ok(actual.every((c, i) => Math.abs(c - expected[i]) <= 40), `${label}: esperado ~${expected}, obtido ${actual}`);
 
@@ -135,8 +187,13 @@ const GRAY = [128, 128, 128];
 // Logo opaca com 85% de opacidade sobre o fundo cinza.
 const MAGENTA = [236, 19, 236];
 const CYAN = [19, 236, 236];
+const RED = [255, 0, 0];
+const BLUE = [0, 0, 255];
 
-/** Fundo cinza 640x360 em pedaços .ts de 2 s (como o buffer do recorder) e duas logos sólidas. */
+/**
+ * Fundo cinza 640x360 (16:9) em pedaços .ts de 2 s (como o buffer do recorder), duas logos sólidas
+ * e uma marca da aplicação sintética: clipe vermelho de 1 s com alfa e PNG azul, ambos 300x120.
+ */
 function fixtures(dir) {
   ff('-f', 'lavfi', '-i', 'color=c=gray:s=640x360:r=30', '-t', '10', '-c:v', 'libx264', '-preset', 'ultrafast',
     '-pix_fmt', 'yuv420p', '-g', '30', '-f', 'segment', '-segment_time', '2', '-segment_format', 'mpegts',
@@ -144,28 +201,58 @@ function fixtures(dir) {
   ff('-f', 'lavfi', '-i', 'color=c=magenta:s=400x100', '-frames:v', '1', path.join(dir, 'magenta.png'));
   // Logo com fundo transparente: quadrado ciano no meio de uma área sem alfa.
   ff('-f', 'lavfi', '-i', 'color=c=cyan:s=60x60', '-vf', 'format=rgba,pad=100:100:20:20:color=black@0', '-frames:v', '1', path.join(dir, 'cyan.png'));
-  return { segs: [0, 1, 2, 3, 4].map((i) => path.join(dir, `seg${i}.ts`)), magenta: path.join(dir, 'magenta.png'), cyan: path.join(dir, 'cyan.png') };
+  ff('-f', 'lavfi', '-i', 'color=c=red:s=300x120:r=30:d=1', '-vf', 'format=yuva420p', '-c:v', 'libvpx-vp9', path.join(dir, 'intro.webm'));
+  ff('-f', 'lavfi', '-i', 'color=c=blue:s=300x120', '-frames:v', '1', path.join(dir, 'still.png'));
+  return {
+    segs: [0, 1, 2, 3, 4].map((i) => path.join(dir, `seg${i}.ts`)),
+    magenta: path.join(dir, 'magenta.png'),
+    cyan: path.join(dir, 'cyan.png'),
+    appMark: { intro: path.join(dir, 'intro.webm'), still: path.join(dir, 'still.png'), introSeconds: 1 },
+  };
 }
 
-// 640x360 com 2 logos: fatias de 320 px (centros em x=160 e x=480); faixa de 44 px com centro em y=302.
-const BAND_Y = 302;
+// Saída 720x1280. Duas logos: centros em x=180 e x=540, y=960. Marca da aplicação reduzida a
+// 100x40 em (436, 56): centro em (486, 76).
+const MARK = [486, 76];
 
-test('cutWithLogos desenha as logos na faixa de baixo e respeita a duração de cada uma', { skip: noFfmpeg }, async (t) => {
+test('cutVertical gera 9:16 com as logos na grade e respeita a duração de cada uma', { skip: noFfmpeg }, async (t) => {
   const dir = tmpDir(t);
   const fx = fixtures(dir);
   const video = path.join(dir, 'out.mp4');
-  await cutWithLogos({
+  await cutVertical({
     bin: FFMPEG, input: fx.segs[0], output: video, offset: 0, duration: 2,
     logos: [{ file: fx.magenta, duracao: 1 }, { file: fx.cyan, duracao: 2 }],
   });
 
-  near(pixel(video, 0.5, 160, BAND_Y), MAGENTA, 'logo 1 no início');
-  near(pixel(video, 0.5, 480, BAND_Y), CYAN, 'logo 2 no início');
-  near(pixel(video, 0.5, 320, 180), GRAY, 'centro do vídeo (área de jogo) sem logo');
-  near(pixel(video, 0.5, 160, 250), GRAY, 'acima da faixa das logos');
-  near(pixel(video, 0.5, 480 + 18, BAND_Y), GRAY, 'parte transparente da logo 2 mostra o vídeo');
-  near(pixel(video, 1.5, 160, BAND_Y), GRAY, 'logo 1 some depois de 1 s');
-  near(pixel(video, 1.5, 480, BAND_Y), CYAN, 'logo 2 continua até 2 s');
+  assert.equal(size(video), '720x1280');
+  near(pixel(video, 0.5, 180, 960), MAGENTA, 'logo 1 no início');
+  near(pixel(video, 0.5, 540, 960), CYAN, 'logo 2 no início');
+  near(pixel(video, 0.5, 360, 640), GRAY, 'centro do vídeo (área de jogo) sem logo');
+  near(pixel(video, 0.5, 180, 820), GRAY, 'acima da faixa das logos');
+  near(pixel(video, 0.5, 540 + 60, 960), GRAY, 'parte transparente da logo 2 mostra o vídeo');
+  near(pixel(video, 1.5, 180, 960), GRAY, 'logo 1 some depois de 1 s');
+  near(pixel(video, 1.5, 540, 960), CYAN, 'logo 2 continua até 2 s');
+});
+
+test('cutVertical mostra a animação da marca e depois o PNG final no canto superior direito', { skip: noFfmpeg }, async (t) => {
+  const dir = tmpDir(t);
+  const fx = fixtures(dir);
+  const video = path.join(dir, 'mark.mp4');
+  await cutVertical({ bin: FFMPEG, input: fx.segs[0], output: video, offset: 0, duration: 2, appMark: fx.appMark });
+
+  near(pixel(video, 0.5, ...MARK), RED, 'animação no início');
+  near(pixel(video, 1.5, ...MARK), BLUE, 'PNG final depois da animação');
+  near(pixel(video, 1.5, 300, MARK[1]), GRAY, 'à esquerda da marca');
+});
+
+test('cutVertical aplica a arte real da marca (WebM com alfa do repositório)', { skip: noFfmpeg }, async (t) => {
+  const dir = tmpDir(t);
+  const fx = fixtures(dir);
+  const video = path.join(dir, 'real.mp4');
+  await cutVertical({ bin: FFMPEG, input: fx.segs[0], output: video, offset: 0, duration: 2, appMark: appMarkFiles() });
+  assert.equal(size(video), '720x1280');
+  // Aos 0 s a marca ainda está invisível (aparece em 0,6 s): o canto continua cinza.
+  near(pixel(video, 0, ...MARK), GRAY, 'canto antes da entrada da marca');
 });
 
 /** Recorder falso com os pedaços .ts terminando logo depois do clique. */
@@ -176,29 +263,34 @@ function fakeRecorder(segs, pressedAt) {
 
 const clipCfg = (dir) => ({ ffmpeg: FFMPEG, data_dir: dir, segment_seconds: 2, clip_seconds: 4, latency_compensation_seconds: 0 });
 
-test('makeClip aplica as logos da quadra e gera a miniatura do vídeo final', { skip: noFfmpeg }, async (t) => {
+test('makeClip aplica as logos e a marca e gera a miniatura do vídeo final', { skip: noFfmpeg }, async (t) => {
   const dir = tmpDir(t);
   const fx = fixtures(dir);
   const pressedAt = new Date();
   const res = await makeClip({
     cfg: clipCfg(dir), recorder: fakeRecorder(fx.segs, pressedAt), pressedAt, id: 'wm',
-    logos: [{ file: fx.magenta, duracao: 30 }],
+    logos: [{ file: fx.magenta, duracao: 30 }], appMark: fx.appMark,
   });
   assert.equal(res.logos, 1);
-  near(pixel(res.video, 1, 320, BAND_Y), MAGENTA, 'logo única centralizada');
-  near(pixel(res.thumb, 0, 320, BAND_Y), MAGENTA, 'miniatura com a logo');
+  assert.equal(res.appMark, true);
+  near(pixel(res.video, 1.5, 360, 960), MAGENTA, 'logo única centralizada');
+  near(pixel(res.video, 1.5, ...MARK), BLUE, 'marca da aplicação');
+  assert.equal(size(res.thumb), '720x1280');
+  near(pixel(res.thumb, 0, 360, 960), MAGENTA, 'miniatura com a logo');
 });
 
-test('makeClip sem patrocinadores gera o vídeo sem logo', { skip: noFfmpeg }, async (t) => {
+test('makeClip sem patrocinadores nem marca gera o vídeo vertical sem imagens', { skip: noFfmpeg }, async (t) => {
   const dir = tmpDir(t);
   const fx = fixtures(dir);
   const pressedAt = new Date();
   const res = await makeClip({ cfg: clipCfg(dir), recorder: fakeRecorder(fx.segs, pressedAt), pressedAt, id: 'plain' });
   assert.equal(res.logos, 0);
-  near(pixel(res.video, 1, 320, BAND_Y), GRAY, 'faixa de baixo sem logo');
+  assert.equal(res.appMark, false);
+  assert.equal(size(res.video), '720x1280');
+  near(pixel(res.video, 1, 360, 960), GRAY, 'faixa de baixo sem logo');
 });
 
-test('makeClip gera o replay sem as logos se a marca d\'água falhar', { skip: noFfmpeg }, async (t) => {
+test('makeClip gera o replay sem as imagens se a marca d\'água falhar', { skip: noFfmpeg }, async (t) => {
   const dir = tmpDir(t);
   const fx = fixtures(dir);
   const pressedAt = new Date();
@@ -207,6 +299,20 @@ test('makeClip gera o replay sem as logos se a marca d\'água falhar', { skip: n
     logos: [{ file: path.join(dir, 'nao-existe.png'), duracao: 10 }],
   });
   assert.equal(res.logos, 0);
-  assert.ok(fs.statSync(res.video).size > 0);
-  assert.match(logged(logMock).join('\n'), /replay fallback: marca d'água falhou/);
+  assert.equal(size(res.video), '720x1280');
+  assert.match(logged(logMock).join('\n'), /replay fallback: marca d'água falhou .*; gerando sem a marca d'água/s);
+});
+
+test('makeClip mantém o PNG da marca se só a animação falhar', { skip: noFfmpeg }, async (t) => {
+  const dir = tmpDir(t);
+  const fx = fixtures(dir);
+  const pressedAt = new Date();
+  const res = await makeClip({
+    cfg: clipCfg(dir), recorder: fakeRecorder(fx.segs, pressedAt), pressedAt, id: 'semintro',
+    logos: [{ file: fx.magenta, duracao: 30 }], appMark: { ...fx.appMark, intro: fx.magenta }, // PNG no lugar do WebM
+  });
+  assert.equal(res.logos, 1);
+  assert.equal(res.appMark, true);
+  near(pixel(res.video, 0.5, ...MARK), BLUE, 'PNG desde o início');
+  assert.match(logged(logMock).join('\n'), /replay semintro: marca d'água falhou .*; gerando sem a animação da marca/s);
 });
