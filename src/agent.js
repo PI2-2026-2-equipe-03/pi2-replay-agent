@@ -7,6 +7,7 @@ import { makeClip } from './clipper.js';
 import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
 import { Logos, appMarkFiles } from './watermark.js';
+import { VERSION } from './config.js';
 import { log } from './log.js';
 import { createLimiter, freeBytes, sleep, stamp } from './util.js';
 
@@ -338,15 +339,27 @@ export class Agent {
     r.thumb_url = rem.arquivo_url?.endsWith('.mp4') ? rem.arquivo_url.replace(/\.mp4$/, '.jpg') : undefined;
   }
 
+  /** Segundos desde o último clique aceito em qualquer quadra, ou null se não houve clique. */
+  secondsSinceLastPress() {
+    if (!this.lastPress.size) return null;
+    const last = Math.max(...[...this.lastPress.values()].map((d) => d.getTime()));
+    return Math.round((Date.now() - last) / 1000);
+  }
+
   status() {
     const free = freeBytes(this.cfg.data_dir);
+    const clips = this.clipSlots.stats();
     return {
       agora: new Date().toISOString(),
+      versao: VERSION,
       estado: this.state,
       arena: this.arenaName,
       destino: this.cfg.api_url,
       clip_seconds: this.cfg.clip_seconds,
       disco_livre_mb: free === null ? null : Math.round(free / 1024 ** 2),
+      // Usados pela atualização automática para só reiniciar o agente quando ele estiver ocioso.
+      recortes_em_andamento: clips.active + clips.waiting,
+      segundos_desde_ultimo_clique: this.secondsSinceLastPress(),
       cameras: this.order.map((q) => this.recorders.get(q).status()),
     };
   }

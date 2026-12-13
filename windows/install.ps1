@@ -29,27 +29,75 @@ param(
 $ErrorActionPreference = "Continue"
 $Origem = Split-Path -Parent $PSScriptRoot
 $Tarefa = "ReplayAgent"
+$TarefaUpdate = "ReplayAgentUpdate"
+$RepoUrl = "https://github.com/PI2-2026-2-equipe-03/pi2-replay-agent.git"
 $RegraFirewall = "Repeteco Replay Agent"
 $Inicio = Get-Date
 
 $script:Operacao = "Instalação"
-$script:Total = 8
+$script:Total = 9
 . (Join-Path $PSScriptRoot "common.ps1")
 Iniciar-Log "install"
 
 # ───────────────────────────── utilitários ─────────────────────────────
-# A tarefa fica desativada enquanto os arquivos são trocados: a vigia (a cada minuto) não pode
-# iniciar o agente no meio da cópia. Uma falha no meio do caminho reativa a tarefa.
-$script:TarefaDesativada = $false
-function Desativar-Tarefa {
-  if ((Rodar "schtasks /Change /DISABLE" { schtasks /Change /TN $Tarefa /DISABLE }) -eq 0) { $script:TarefaDesativada = $true }
+# As tarefas ficam desativadas enquanto os arquivos são trocados: a vigia (a cada minuto) não pode
+# iniciar o agente, nem a atualização automática trocar o código, no meio da cópia. Uma falha no
+# meio do caminho reativa as tarefas.
+$script:TarefasDesativadas = @()
+function Desativar-Tarefa([string]$nome) {
+  Rodar "schtasks /End /TN $nome" { schtasks /End /TN $nome } | Out-Null
+  if ((Rodar "schtasks /Change /DISABLE $nome" { schtasks /Change /TN $nome /DISABLE }) -eq 0) { $script:TarefasDesativadas += $nome }
 }
-function Reativar-Tarefa {
-  if (-not $script:TarefaDesativada) { return }
-  Rodar "schtasks /Change /ENABLE" { schtasks /Change /TN $Tarefa /ENABLE } | Out-Null
-  $script:TarefaDesativada = $false
+function Reativar-Tarefas {
+  foreach ($nome in $script:TarefasDesativadas) {
+    Rodar "schtasks /Change /ENABLE $nome" { schtasks /Change /TN $nome /ENABLE } | Out-Null
+  }
+  $script:TarefasDesativadas = @()
 }
-function Ao-Falhar { Reativar-Tarefa }
+function Ao-Falhar { Reativar-Tarefas }
+
+# Registra uma tarefa agendada a partir do XML em windows\, trocando os marcadores __NOME__.
+function Registrar-Tarefa([string]$nome, [string]$arquivoXml, [hashtable]$valores) {
+  $xml = Get-Content -Raw -Path (Join-Path "$Origem\windows" $arquivoXml)
+  foreach ($k in $valores.Keys) { $xml = $xml.Replace("__$($k)__", "$($valores[$k])") }
+  $tmp = Join-Path $env:TEMP $arquivoXml
+  Set-Content -Path $tmp -Value $xml -Encoding Unicode
+  $codigo = Rodar "schtasks /Create $nome" { schtasks /Create /TN $nome /XML $tmp /F }
+  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+  return $codigo
+}
+
+# Git no repositório da instalação (safe.directory: a pasta pertence aos Administradores).
+function Git-Destino([string]$desc, [string[]]$argumentos) {
+  return Rodar "git $desc" { & $git -c safe.directory=* -C $Destino @argumentos }
+}
+
+# Transforma a instalação num repositório Git na tag da versão instalada (vX.Y.Z), para a tarefa
+# de atualização conseguir trocar de versão. Sem a tag publicada (versão de desenvolvimento), a
+# atualização automática fica desligada. Devolve $true se ficou pronta.
+function Preparar-Repositorio {
+  $tag = "v$versaoNova"
+  if (-not (Test-Path -LiteralPath "$Destino\.git")) {
+    if ((Git-Destino "init" @("init", "--quiet")) -ne 0) { return $false }
+    Git-Destino "remote add" @("remote", "add", "origin", $RepoUrl) | Out-Null
+  } else {
+    Git-Destino "remote set-url" @("remote", "set-url", "origin", $RepoUrl) | Out-Null
+  }
+  Progresso 0.5 "buscando as versões publicadas"
+  if ((Git-Destino "fetch" @("fetch", "--quiet", "--tags", "--force", "--prune", "origin")) -ne 0) {
+    Aviso "sem acesso a $RepoUrl"
+    return $false
+  }
+  if ((Git-Destino "rev-parse $tag" @("rev-parse", "--quiet", "--verify", "refs/tags/$tag")) -ne 0) {
+    Aviso "a versão $versaoNova não tem a tag $tag publicada (versão de desenvolvimento?)"
+    Remove-Item -Recurse -Force -LiteralPath "$Destino\.git" -ErrorAction SilentlyContinue
+    return $false
+  }
+  # --force: os arquivos copiados são substituídos pelos da tag (o conteúdo é o mesmo da versão).
+  Progresso 0.8 "posicionando em $tag"
+  if ((Git-Destino "checkout $tag" @("checkout", "--quiet", "--force", "--detach", $tag)) -ne 0) { return $false }
+  return $true
+}
 
 function Get-Instalacao {
   $r = @{ Pasta = $false; Tarefa = $false; Firewall = $false; Versao = $null; Config = $false; Processos = 0 }
@@ -181,7 +229,8 @@ Log "ffmpeg: $ffmpeg"
 # 4) Para o agente (se estiver rodando) e copia os arquivos
 Passo "Copiando arquivos para $Destino"
 Progresso 0.05 "encerrando o agente"
-if ($inst.Tarefa) { Desativar-Tarefa }
+if ($inst.Tarefa) { Desativar-Tarefa $Tarefa }
+if ((Rodar "schtasks /Query /TN $TarefaUpdate" { schtasks /Query /TN $TarefaUpdate }) -eq 0) { Desativar-Tarefa $TarefaUpdate }
 $parados = Parar-Agente
 if ($parados -gt 0) { Info "agente anterior encerrado ($parados processo(s))" }
 
@@ -241,7 +290,28 @@ $c = Rodar "icacls $Destino (só Administradores e SYSTEM)" { icacls $Destino /i
 if ($c -ne 0) { Falha "não foi possível restringir as permissões de $Destino (veja o log)" }
 Ok "acesso à pasta restrito a Administradores e SYSTEM"
 
-# 5) Energia: nunca dormir/hibernar na tomada
+# 5) Atualização automática: Git e repositório na tag da versão instalada
+Passo "Preparando a atualização automática"
+$git = $null
+$cmdGit = Get-Command git -ErrorAction SilentlyContinue
+if ($cmdGit) { $git = $cmdGit.Source }
+elseif (Test-Path "$env:ProgramFiles\Git\cmd\git.exe") { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
+else {
+  Progresso 0.1 "instalando o Git via winget (pode levar alguns minutos)"
+  Rodar "winget install Git.Git" { winget install -e --id Git.Git --scope machine --accept-package-agreements --accept-source-agreements } | Out-Null
+  if (Test-Path "$env:ProgramFiles\Git\cmd\git.exe") { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
+}
+$autoUpdate = $false
+if (-not $git) {
+  Aviso "Git não encontrado: atualização automática desligada"
+} else {
+  Log "git: $git"
+  $autoUpdate = Preparar-Repositorio
+  if ($autoUpdate) { Ok "atualização automática pronta (versão v$versaoNova; verifica a cada 15 min)" }
+  else { Aviso "atualização automática desligada (veja o log); o agente funciona normalmente" }
+}
+
+# 6) Energia: nunca dormir/hibernar na tomada
 Passo "Ajustando energia (sem suspensão/hibernação)"
 Rodar "powercfg standby-timeout-ac 0" { powercfg /change standby-timeout-ac 0 } | Out-Null
 Progresso 0.25
@@ -252,29 +322,36 @@ Progresso 0.75
 Rodar "powercfg /hibernate off" { powercfg /hibernate off } | Out-Null
 Ok "suspensão, hibernação e desligamento de disco desativados (na tomada)"
 
-# 6) Firewall: botões (ESP32) na rede local
+# 7) Firewall: botões (ESP32) na rede local
 Passo "Liberando a porta $Porta no firewall (rede privada)"
 Rodar "netsh delete rule '$RegraFirewall'" { netsh advfirewall firewall delete rule name="$RegraFirewall" } | Out-Null
 Progresso 0.5
 $c = Rodar "netsh add rule '$RegraFirewall'" { netsh advfirewall firewall add rule name="$RegraFirewall" dir=in action=allow protocol=TCP localport=$Porta profile=private,domain }
 if ($c -ne 0) { Aviso "não foi possível criar a regra de firewall (veja o log)" } else { Ok "regra '$RegraFirewall' criada (TCP $Porta)" }
 
-# 7) Tarefa agendada: inicia no boot (sem login), como SYSTEM, e é relançada se cair
-Passo "Registrando a tarefa agendada '$Tarefa'"
-$xml = Get-Content -Raw -Path "$Origem\windows\ReplayAgent.task.xml"
-$xml = $xml -replace '__NODE__', $node -replace '__DIR__', $Destino
-$tmp = Join-Path $env:TEMP "ReplayAgent.task.xml"
-Set-Content -Path $tmp -Value $xml -Encoding Unicode
-$c = Rodar "schtasks /Create" { schtasks /Create /TN $Tarefa /XML $tmp /F }
-Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-if ($c -ne 0) { Falha "não foi possível criar a tarefa agendada (veja o log)" }
-$script:TarefaDesativada = $false   # a tarefa recriada já nasce ativa
-Ok "tarefa criada (inicia no boot, como SYSTEM)"
-Progresso 0.6
+# 8) Tarefas agendadas: o agente inicia no boot (sem login), como SYSTEM, e é relançado se cair;
+#    a atualização automática roda a cada 15 min.
+Passo "Registrando as tarefas agendadas"
+$c = Registrar-Tarefa $Tarefa "ReplayAgent.task.xml" @{ NODE = $node; DIR = $Destino }
+if ($c -ne 0) { Falha "não foi possível criar a tarefa agendada '$Tarefa' (veja o log)" }
+$script:TarefasDesativadas = @($script:TarefasDesativadas | Where-Object { $_ -ne $Tarefa })   # recriada já ativa
+Ok "tarefa '$Tarefa' criada (inicia no boot, como SYSTEM)"
+Progresso 0.4
+if ($autoUpdate) {
+  $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+  $c = Registrar-Tarefa $TarefaUpdate "ReplayAgentUpdate.task.xml" @{ POWERSHELL = $powershell; DIR = $Destino; GIT = $git; PORTA = $Porta }
+  if ($c -ne 0) { Aviso "não foi possível criar a tarefa '$TarefaUpdate' (veja o log)" } else { Ok "tarefa '$TarefaUpdate' criada (a cada 15 min)" }
+  $script:TarefasDesativadas = @($script:TarefasDesativadas | Where-Object { $_ -ne $TarefaUpdate })
+} elseif ((Rodar "schtasks /Query /TN $TarefaUpdate" { schtasks /Query /TN $TarefaUpdate }) -eq 0) {
+  Rodar "schtasks /Delete $TarefaUpdate" { schtasks /Delete /TN $TarefaUpdate /F } | Out-Null
+  $script:TarefasDesativadas = @($script:TarefasDesativadas | Where-Object { $_ -ne $TarefaUpdate })
+  Info "tarefa '$TarefaUpdate' removida"
+}
+Progresso 0.7
 $c = Rodar "schtasks /Run" { schtasks /Run /TN $Tarefa }
 if ($c -ne 0) { Aviso "não foi possível iniciar a tarefa agora" } else { Ok "agente iniciado" }
 
-# 8) Verificação
+# 9) Verificação
 Passo "Aguardando o agente ficar pronto"
 $ok = $false
 $st = $null

@@ -11,6 +11,8 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 - Limite de 2 recortes simultâneos, para não saturar a CPU que grava o buffer.
 - Limpeza dos clipes que não serão mais enviados e aviso de pouco espaço em disco (`disco_livre_mb` no `/api/status`).
 - CI no GitHub Actions (testes no Windows e no Linux, e lint) e ESLint (`npm run lint`).
+- Atualização automática: a tarefa `ReplayAgentUpdate` busca a tag `vX.Y.Z` mais nova a cada 15 minutos e reinicia o agente quando ele está ocioso, com volta automática se a versão nova não responder.
+- `/api/status` informa `versao`, `recortes_em_andamento` e `segundos_desde_ultimo_clique`.
 
 ### Alterado
 - O `agent.log` é rotacionado por tamanho durante a execução, e não só ao iniciar.

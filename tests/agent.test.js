@@ -377,3 +377,24 @@ test('checkDisk registra só a mudança de estado do espaço em disco', (t) => {
 test('status informa o espaço livre em disco', (t) => {
   assert.ok(makeAgent(t).status().disco_livre_mb > 0);
 });
+
+test('status informa a versão, os recortes em andamento e o tempo desde o último clique', async (t) => {
+  const agent = makeAgent(t);
+  const { VERSION } = await import('../src/config.js');
+  let st = agent.status();
+  assert.equal(st.versao, VERSION);
+  assert.equal(st.recortes_em_andamento, 0);
+  assert.equal(st.segundos_desde_ultimo_clique, null, 'sem clique ainda');
+
+  agent.lastPress.set('Q1', new Date(Date.now() - 90_000));
+  agent.lastPress.set('Q2', new Date(Date.now() - 30_000));
+  let release;
+  const busy = agent.clipSlots(() => new Promise((resolve) => (release = resolve)));
+  await until(() => release);
+  st = agent.status();
+  assert.equal(st.segundos_desde_ultimo_clique, 30, 'o clique mais recente entre as quadras');
+  assert.equal(st.recortes_em_andamento, 1);
+  release();
+  await busy;
+  await until(() => agent.status().recortes_em_andamento === 0); // a vaga é liberada logo depois
+});
