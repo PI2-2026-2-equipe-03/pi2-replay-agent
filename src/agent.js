@@ -8,9 +8,8 @@ import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
 import { Logos, appMarkFiles } from './watermark.js';
 import { log } from './log.js';
-import { createLimiter, freeBytes } from './util.js';
+import { createLimiter, freeBytes, sleep, stamp } from './util.js';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Intervalo da manutenção: busca de novo os patrocinadores (mudanças no cadastro sem reiniciar o
 // agente) e confere o espaço em disco.
 const MAINTENANCE_MS = 10 * 60_000;
@@ -225,7 +224,7 @@ export class Agent {
     }
     this.lastPress.set(quadra, pressedAt);
 
-    const id = `${fmtId(pressedAt)}-${crypto.randomBytes(3).toString('hex')}`;
+    const id = `${stamp(pressedAt)}-${crypto.randomBytes(3).toString('hex')}`;
     const r = { id, quadra, pressed_at: pressedAt, status: 'processando' };
     this.queue.save(r);
     log(`[${this.name(quadra)}] BOTÃO às ${pressedAt.toLocaleTimeString('pt-BR')}.${String(pressedAt.getMilliseconds()).padStart(3, '0')} -> replay ${id}`);
@@ -345,7 +344,6 @@ export class Agent {
       agora: new Date().toISOString(),
       estado: this.state,
       arena: this.arenaName,
-      modo: 'API',
       destino: this.cfg.api_url,
       clip_seconds: this.cfg.clip_seconds,
       disco_livre_mb: free === null ? null : Math.round(free / 1024 ** 2),
@@ -374,9 +372,4 @@ export class Agent {
       thumb_url: r.status === 'enviado' ? r.thumb_url : undefined,
     };
   }
-}
-
-function fmtId(d) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }

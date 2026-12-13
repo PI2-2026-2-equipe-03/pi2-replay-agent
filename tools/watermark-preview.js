@@ -10,8 +10,9 @@
 // a 2ª logo já sumiu pela duração).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, defaultFfmpeg } from './config.js';
-import { MAX_LOGOS, appMarkFiles, cutVertical, runFfmpeg } from './watermark.js';
+import { ROOT, defaultFfmpeg } from '../src/config.js';
+import { runFfmpeg } from '../src/ffmpeg.js';
+import { MAX_LOGOS, appMarkFiles, cutVertical } from '../src/watermark.js';
 
 const bin = defaultFfmpeg();
 const out = path.join(ROOT, 'data', 'preview');

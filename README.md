@@ -35,15 +35,15 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/recorder.js` | Buffer circular por câmera (um `ffmpeg` por câmera, com vigia) |
 | `src/clipper.js` | Recorte dos últimos N segundos a partir dos pedaços do buffer |
 | `src/watermark.js` | Replay vertical e marca d'água: cache das logos, grade dos patrocinadores, marca da aplicação e filtro do `ffmpeg` |
-| `src/watermark-preview.js` | Prévia visual do replay vertical (`npm run preview:watermark`) |
 | `assets/marca-dagua/` | Arte da marca da aplicação (animação de entrada e PNG final) |
 | `src/queue.js` | Fila local persistente dos replays |
 | `src/api.js` | Cliente da API Repeteco |
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
-| `src/button.js` | Simulador do botão (linha de comando) |
-| `src/config.js` · `src/log.js` | Configuração e log |
+| `src/ffmpeg.js` | Execução do `ffmpeg` para tarefas curtas (recorte, miniatura, validação de imagens) |
+| `src/config.js` · `src/log.js` · `src/util.js` | Configuração (e versão, lida do `package.json`), log e utilitários |
 | `public/index.html` | Painel local (http://localhost:8080) |
-| `windows/` | Instalação como tarefa agendada do Windows |
+| `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`) e prévia visual do replay (`npm run preview:watermark`) |
+| `windows/` | Instalação como tarefa agendada do Windows (`common.ps1` reúne o que o instalador e a remoção compartilham) |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
 | `data/` | Gerado em execução: buffer, clipes, fila, logos e logs |
 
@@ -60,7 +60,7 @@ Copie `config.example.json` para `config.json` e preencha:
 |---|---|---|
 | `api_url` | — | Endereço do pi2-backend (ex.: `https://<URL do pi2-backend>` ou `http://localhost:3000` em teste) |
 | `agent_token` | — | Token da arena, exibido uma única vez ao ser gerado no backend (veja [Token do agente](#token-do-agente)) |
-| `codigo_arena` | — | Código da arena que este PC atende, no formato `ARENA-XXXX` (letras e números, sem `0`, `O`, `1` e `I`). Ele só identifica a arena: quem autentica é o `agent_token`. Versões até a 0.3.0 usavam `id_arena` (UUID), que não é mais aceito |
+| `codigo_arena` | — | Código da arena que este PC atende, no formato `ARENA-XXXX` (letras e números, sem `0`, `O`, `1` e `I`). Ele só identifica a arena: quem autentica é o `agent_token`. |
 | `dvr_rtsp_template` | — | Endereço RTSP do DVR, com `{canal}` no lugar do número do canal. Ex.: `rtsp://u:s@192.168.1.20:554/cam/realmonitor?channel={canal}&subtype=0` |
 | `listen_port` | 8080 | Porta do painel e do endpoint do botão |
 | `clip_seconds` | 30 | Duração do replay (antes do clique) |
@@ -68,14 +68,13 @@ Copie `config.example.json` para `config.json` e preencha:
 | `latency_compensation_seconds` | 0 | Compensa o atraso do RTSP (≈1–2 s com DVR real) |
 | `debounce_seconds` | 10 | Ignora cliques repetidos na mesma quadra por esse tempo. Mantenha igual ao intervalo mínimo entre replays da quadra no backend (10 s): com um valor menor, o botão recebe `202` para um clique que o backend vai recusar |
 | `stall_seconds` | 10 | Reinicia o `ffmpeg` se não surgir pedaço novo nesse tempo |
-| `test_overlay` | true | Mostra relógio na imagem das câmeras de teste |
 | `keep_local_clips` | false | Mantém uma cópia local dos clipes depois do envio |
 
 **Origem do vídeo de cada câmera** (campo `identificador` da câmera, cadastrado na API):
 
 | Valor | Origem |
 |---|---|
-| `test` | Vídeo de teste gerado pelo ffmpeg, com relógio na imagem |
+| `test` | Vídeo de teste gerado pelo ffmpeg, com relógio na imagem (sem o relógio se o `drawtext` não estiver disponível) |
 | `1`, `2`, … | Canal do DVR, usando o `dvr_rtsp_template` |
 | `file:C:/videos/jogo.mp4` | Arquivo em loop |
 | `rtsp://…` | Endereço RTSP explícito |
@@ -103,9 +102,9 @@ Se o agente já estiver instalado neste PC, a tarefa **ReplayAgent** ocupa a por
 
 Abra o painel em **http://localhost:8080** e espere cerca de 30 s para o buffer encher. Em outro terminal, simule o botão:
 ```powershell
-node src\button.js 1                     # um clique na quadra 1
-node src\button.js                       # interativo: digite o número da quadra
-node src\button.js 2 --every 45 --count 5
+npm run button -- 1                      # um clique na quadra 1
+npm run button                           # interativo: digite o número da quadra
+npm run button -- 2 --every 45 --count 5
 Invoke-RestMethod -Method Post "http://localhost:8080/api/replay?quadra=1"   # mesma chamada do ESP32
 ```
 Saída esperada:

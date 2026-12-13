@@ -2,6 +2,7 @@
 // se perder num encerramento abrupto, e o arquivo é rotacionado por tamanho durante a execução.
 import fs from 'node:fs';
 import path from 'node:path';
+import { stamp } from './util.js';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -30,14 +31,8 @@ function rotate() {
   }
 }
 
-function ts() {
-  const d = new Date();
-  const p = (n, l = 2) => String(n).padStart(l, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
-
 export function log(...args) {
-  const line = `${ts()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
+  const line = `${stamp(new Date(), '-', ' ', ':')} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
   console.log(line);
   if (!file) return;
   if (size >= maxBytes) rotate();

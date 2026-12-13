@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig } from '../src/config.js';
+import { ROOT, VERSION, loadConfig } from '../src/config.js';
 import { tmpDir } from './helpers.js';
 
 const base = { api_url: 'http://localhost:3000', agent_token: 'token', codigo_arena: 'ARENA-7K3P' };
@@ -21,11 +21,6 @@ test('aceita o codigo_arena válido e remove a barra final do api_url', (t) => {
 
 test('normaliza espaços e minúsculas do codigo_arena', (t) => {
   assert.equal(load(t, { ...base, codigo_arena: '  arena-7k3p ' }).codigo_arena, 'ARENA-7K3P');
-});
-
-test('avisa quando o config.json ainda usa id_arena', (t) => {
-  const { codigo_arena, ...old } = base;
-  assert.throws(() => load(t, { ...old, id_arena: '31000000-0000-0000-0000-000000000001' }), /id_arena foi substituído por codigo_arena/);
 });
 
 test('exige api_url, agent_token e codigo_arena', (t) => {
@@ -60,6 +55,12 @@ test('resolve o data_dir em relação à pasta do config.json', (t) => {
 
 test('aceita config.json salvo com BOM pelo Notepad', (t) => {
   assert.equal(load(t, null, '﻿' + JSON.stringify(base)).codigo_arena, 'ARENA-7K3P');
+});
+
+test('VERSION vem do package.json', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(VERSION, pkg.version);
+  assert.match(VERSION, /^\d+\.\d+\.\d+/);
 });
 
 test('informa quando o config.json não existe', (t) => {

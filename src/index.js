@@ -1,13 +1,12 @@
 // Agente de replay: node src/index.js [--config caminho/config.json]
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { loadConfig } from './config.js';
+import { VERSION, loadConfig } from './config.js';
 import { initLog, log } from './log.js';
 import { Agent } from './agent.js';
 import { startServer } from './server.js';
 import { acquireInstanceLock } from './instance.js';
 
-const VERSION = '0.4.1';
 const argIdx = process.argv.indexOf('--config');
 const cfg = loadConfig(argIdx > 0 ? process.argv[argIdx + 1] : undefined);
 initLog(path.join(cfg.data_dir, 'logs'));

@@ -6,8 +6,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "button": "node src/button.js",
-    "preview:watermark": "node src/watermark-preview.js",
+    "button": "node tools/button.js",
+    "preview:watermark": "node tools/watermark-preview.js",
     "test": "node --test"
   },
   "engines": { "node": ">=20" },

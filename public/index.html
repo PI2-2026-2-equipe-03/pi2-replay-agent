@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Repeteco · Simulador</title>
+<title>Repeteco · Painel do agente</title>
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e7e9ee; --mut:#8b93a5; --ok:#3ecf8e; --warn:#f5a524; --err:#f04f5e; --acc:#4f8cff; }
   * { box-sizing:border-box; }
@@ -60,7 +60,7 @@ function drawMsgs() { for (const q in msgs) { const el = document.getElementById
 async function refresh() {
   try {
     const [st, reps] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/replays').then(r => r.json())]);
-    $('#meta').textContent = (st.estado && st.estado !== 'ok' ? `⚠ ${st.estado} · ` : '') + `arena: ${st.arena || '–'} · API: ${st.destino} · janela: ${st.clip_seconds}s antes do clique`;
+    $('#meta').textContent = (st.estado && st.estado !== 'ok' ? `⚠ ${st.estado} · ` : '') + `arena: ${st.arena || '–'} · API: ${st.destino} · janela: ${st.clip_seconds}s antes do clique` + (st.disco_livre_mb != null ? ` · disco livre: ${(st.disco_livre_mb / 1024).toFixed(1)} GB` : '');
     const cams = $('#cams');
     if (!cams.children.length && st.cameras.length) {
       cams.innerHTML = st.cameras.map(c => `
