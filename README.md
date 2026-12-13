@@ -20,7 +20,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 
 1. **Configuração:** ao iniciar, o agente busca na API as quadras, as câmeras e os patrocinadores da arena (`codigo_arena`). Ele guarda uma cópia local para continuar funcionando se a API estiver fora do ar. A cópia só é usada se for da mesma arena do `config.json`.
 2. **Buffer:** para cada câmera, um processo `ffmpeg` grava pedaços `.ts` de 2 s numa pasta própria e mantém só os últimos 2 minutos. Um vigia reinicia o `ffmpeg` se ele cair ou parar de produzir pedaços.
-3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores. O replay sai **vertical (9:16, 720x1280)**, com o recorte do centro da imagem da câmera, as logos dos patrocinadores e a marca da aplicação (ver [Replay vertical e marca d'água](#replay-vertical-e-marca-dágua)).
+3. **Clique:** o botão da quadra (ou o simulador) chama `POST /api/replay?quadra=1`. O agente registra a hora exata do clique e junta os pedaços que cobrem os 30 s anteriores. No máximo 2 replays são recortados ao mesmo tempo (os demais esperam a vez), para não saturar a CPU que grava o buffer. O replay sai **vertical (9:16, 720x1280)**, com o recorte do centro da imagem da câmera, as logos dos patrocinadores e a marca da aplicação (ver [Replay vertical e marca d'água](#replay-vertical-e-marca-dágua)).
 4. **Fila:** o replay entra numa fila persistente (`data/db/replays.json`). Ela sobrevive a reinícios do PC e a quedas de internet.
 5. **Envio:** o agente cria o replay na API (status `pendente`), recebe URLs pré-assinadas, envia o vídeo e a miniatura direto para o armazenamento e confirma o envio. A partir daí o replay fica `disponivel`.
 
@@ -126,15 +126,17 @@ npm test
 
 Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exige Node 20 ou superior. Os testes ficam em `tests/` e não precisam de API, DVR nem câmeras: `fetch`, `Api` e `Recorder` são substituídos por dublês, e cada teste usa uma pasta temporária própria. Eles cobrem:
 
-- leitura do `config.json` (`codigo_arena`, limites de tempo, BOM);
+- leitura do `config.json` (`codigo_arena`, limites de tempo, campos numéricos, BOM);
+- log: rotação por tamanho durante a execução;
+- limite de recortes simultâneos e espaço em disco;
 - cliente da API: formato de erro, token e quais erros são definitivos;
 - buffer: nome dos pedaços, início preciso, limpeza e pedaços em uso;
 - seleção dos pedaços que formam os 30 s do replay;
 - fila local: persistência, ordenação e descarte dos antigos;
 - clique (debounce, quadra desconhecida), configuração com a API fora do ar e cache por arena;
-- envio: sucesso, erro definitivo com descarte no backend, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
+- envio: sucesso, erro definitivo com descarte no backend e remoção dos arquivos locais, limpeza dos clipes que não serão enviados, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
 - trava de instância única, `ffmpeg` órfão e PID reaproveitado;
-- servidor HTTP local e porta ocupada;
+- servidor HTTP local, porta ocupada, ausência de CORS e acesso pela rede local;
 - replay vertical e marca d'água: grade das logos, escala, filtro do `ffmpeg`, tentativas sem a marca, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
 - verificação visual: o teste gera vídeos 720x1280 e confere os pixels onde cada logo e a marca da aplicação devem (ou não) aparecer, incluindo a transparência, o fim da duração e a troca da animação pelo PNG.
 
@@ -186,7 +188,7 @@ O instalador:
 3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`) e restringe o acesso à pasta a Administradores e SYSTEM: o código roda como SYSTEM e o `config.json` guarda o token e a senha do DVR.
 4. Desativa a suspensão e a hibernação na tomada.
 5. Libera a porta 8080 no firewall (rede privada), para os botões.
-6. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login, e é relançada se cair.
+6. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login. Uma vigia tenta iniciá-la a cada minuto, o que a relança se o agente cair.
 7. Inicia o agente e mostra o estado das câmeras.
 
 Na BIOS do PC, ative **Restore on AC Power Loss = Power On**, para que ele volte sozinho depois de uma queda de energia.
@@ -206,7 +208,7 @@ Get-Content C:\ReplayAgent\data\logs\agent.log -Tail 30 -Wait -Encoding UTF8   #
 
 | Arquivo | Conteúdo |
 |---|---|
-| `data\logs\agent.log` | Funcionamento do agente: cliques, recortes, envios e erros. Ao passar de 10 MB, o anterior vira `agent.log.1` |
+| `data\logs\agent.log` | Funcionamento do agente: cliques, recortes, envios e erros. Ao passar de 10 MB (verificado a cada linha), o atual vira `agent.log.1` |
 | `data\logs\ffmpeg-<id_camera>.log` | Saída do `ffmpeg` de cada câmera |
 | `C:\ProgramData\Repeteco\logs\install-*.log` | Cada execução do instalador, com a saída dos comandos |
 | `C:\ProgramData\Repeteco\logs\uninstall-*.log` | Cada execução da remoção |
@@ -221,6 +223,10 @@ Os logs de instalação e remoção ficam fora de `C:\ReplayAgent`, para continu
 | API cai depois | Os replays ficam na fila e são enviados quando ela volta, com a hora original do clique |
 | `ffmpeg` cai ou trava | É reiniciado em cerca de 1 s |
 | PC reinicia | A tarefa sobe no boot e os envios pendentes são retomados |
+| Erro não tratado no agente | Vai para o log, os `ffmpeg` são encerrados e o agente sai com erro. A vigia da tarefa o inicia de novo em até 1 minuto |
+| Recorte interrompido ou envio recusado de forma definitiva | O vídeo local é apagado. Ao iniciar, o agente também apaga de `data\clips` o que não está pendente de envio |
+| Pouco espaço em disco (menos de 2 GB) | Aviso no log (verificado ao iniciar e a cada 10 minutos). O espaço livre aparece em `disco_livre_mb` no `/api/status` |
+| Valor inválido no `config.json` | O agente não inicia e o log indica o campo (ex.: `clip_seconds deve ser um número`) |
 | Clique repetido | Responde `429` durante o `debounce_seconds` |
 | Porta já em uso (ex.: outro agente rodando) | O agente encerra com "porta 8080 em uso; outro agente já está rodando?" e não inicia as câmeras |
 | Outro agente usando o mesmo `data_dir` | O agente encerra com "outro agente (PID N) já está rodando nesta pasta". A trava fica em `data\agent.lock` |

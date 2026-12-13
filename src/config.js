@@ -28,6 +28,9 @@ const DEFAULTS = {
   keep_local_clips: false,
 };
 
+// Campos numéricos: um valor como "abc" viraria NaN e passaria pelos limites mínimos sem aviso.
+const NUMBERS = ['listen_port', 'segment_seconds', 'buffer_seconds', 'clip_seconds', 'latency_compensation_seconds', 'debounce_seconds', 'stall_seconds'];
+
 export function loadConfig(file) {
   const cfgPath = path.resolve(file || path.join(ROOT, 'config.json'));
   if (!fs.existsSync(cfgPath)) {
@@ -47,6 +50,16 @@ export function loadConfig(file) {
     throw new Error(`config.json: codigo_arena "${cfg.codigo_arena}" inválido; use o formato ARENA-XXXX (letras e números, sem 0, O, 1 e I)`);
   }
   cfg.api_url = cfg.api_url.replace(/\/$/, '');
+  for (const field of NUMBERS) {
+    const value = cfg[field];
+    if (typeof value === 'boolean' || value === null || value === '' || !Number.isFinite(Number(value))) {
+      throw new Error(`config.json: ${field} deve ser um número (recebido ${JSON.stringify(value)})`);
+    }
+    cfg[field] = Number(value);
+  }
+  if (!Number.isInteger(cfg.listen_port) || cfg.listen_port < 0 || cfg.listen_port > 65535) {
+    throw new Error(`config.json: listen_port deve ser uma porta entre 0 e 65535 (recebido ${cfg.listen_port})`);
+  }
   cfg.segment_seconds = Math.max(1, Number(cfg.segment_seconds));
   cfg.clip_seconds = Math.max(5, Number(cfg.clip_seconds));
   cfg.buffer_seconds = Math.max(Number(cfg.buffer_seconds), cfg.clip_seconds + 4 * cfg.segment_seconds);

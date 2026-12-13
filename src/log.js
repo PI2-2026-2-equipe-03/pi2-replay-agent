@@ -1,16 +1,33 @@
+// Log do agente: console e data/logs/agent.log. A escrita é síncrona (o volume é baixo), para nada
+// se perder num encerramento abrupto, e o arquivo é rotacionado por tamanho durante a execução.
 import fs from 'node:fs';
 import path from 'node:path';
 
-let stream = null;
+const MAX_BYTES = 10 * 1024 * 1024;
 
-export function initLog(dir) {
+let file = null;
+let size = 0;
+let maxBytes = MAX_BYTES;
+
+/** Passa a gravar em `dir`/agent.log; acima de `maxBytes`, o atual vira agent.log.1 (um anterior). */
+export function initLog(dir, options = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'agent.log');
-  // Rotação simples: acima de 10 MB, guarda 1 arquivo anterior.
+  file = path.join(dir, 'agent.log');
+  maxBytes = options.maxBytes ?? MAX_BYTES;
   try {
-    if (fs.statSync(file).size > 10 * 1024 * 1024) fs.renameSync(file, file + '.1');
-  } catch {}
-  stream = fs.createWriteStream(file, { flags: 'a' });
+    size = fs.statSync(file).size;
+  } catch {
+    size = 0;
+  }
+}
+
+function rotate() {
+  try {
+    fs.renameSync(file, file + '.1');
+    size = 0;
+  } catch {
+    // Arquivo aberto por outro programa sem permitir renomear: tenta de novo na próxima linha.
+  }
 }
 
 function ts() {
@@ -19,13 +36,15 @@ function ts() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-/** Grava o que estiver pendente no arquivo de log (usar antes de process.exit). */
-export function closeLog() {
-  return new Promise((resolve) => (stream ? stream.end(resolve) : resolve()));
-}
-
 export function log(...args) {
   const line = `${ts()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
   console.log(line);
-  stream?.write(line + '\n');
+  if (!file) return;
+  if (size >= maxBytes) rotate();
+  try {
+    fs.appendFileSync(file, line + '\n');
+    size += Buffer.byteLength(line) + 1;
+  } catch {
+    // Falha no disco não pode derrubar o agente; a linha ainda saiu no console.
+  }
 }

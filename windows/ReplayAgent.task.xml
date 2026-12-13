@@ -9,10 +9,11 @@
       <Enabled>true</Enabled>
       <Delay>PT30S</Delay>
     </BootTrigger>
-    <!-- Vigia: a cada 5 min tenta iniciar; se ja estiver rodando, e ignorado (IgnoreNew) -->
+    <!-- Vigia: a cada 1 min tenta iniciar; se ja estiver rodando, e ignorado (IgnoreNew).
+         Tambem reinicia o agente quando ele encerra com erro (o RestartOnFailure nao cobre isso). -->
     <TimeTrigger>
       <Repetition>
-        <Interval>PT5M</Interval>
+        <Interval>PT1M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
       <StartBoundary>2026-01-01T00:00:00</StartBoundary>

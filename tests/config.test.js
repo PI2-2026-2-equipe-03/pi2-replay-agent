@@ -65,3 +65,19 @@ test('aceita config.json salvo com BOM pelo Notepad', (t) => {
 test('informa quando o config.json não existe', (t) => {
   assert.throws(() => loadConfig(path.join(tmpDir(t), 'inexistente.json')), /config.json não encontrado/);
 });
+
+test('recusa campos numéricos inválidos, indicando qual', (t) => {
+  for (const [field, value] of [['clip_seconds', 'abc'], ['segment_seconds', null], ['debounce_seconds', true], ['listen_port', ''], ['stall_seconds', {}]]) {
+    assert.throws(() => load(t, { ...base, [field]: value }), new RegExp(`${field} deve ser um número`), field);
+  }
+});
+
+test('aceita números escritos como texto', (t) => {
+  assert.equal(load(t, { ...base, clip_seconds: '20' }).clip_seconds, 20);
+});
+
+test('recusa listen_port fora do intervalo de portas', (t) => {
+  for (const port of [-1, 70000, 80.5]) {
+    assert.throws(() => load(t, { ...base, listen_port: port }), /listen_port deve ser uma porta/, String(port));
+  }
+});

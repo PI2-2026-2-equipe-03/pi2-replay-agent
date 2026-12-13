@@ -86,6 +86,11 @@ export async function makeClip({ cfg, recorder, pressedAt, id, logos = [], appMa
     let thumbOk = true;
     await runFfmpeg(cfg.ffmpeg, ['-ss', (dur / 2).toFixed(1), '-i', video, '-frames:v', '1', '-q:v', '4', thumb]).catch(() => (thumbOk = false));
     return { video, thumb: thumbOk ? thumb : null, start, end, segments: chosen.length, logos: used.logos.length, appMark: Boolean(used.appMark) };
+  } catch (e) {
+    // Recorte que falhou não deixa vídeo pela metade em data/clips.
+    fs.rmSync(video, { force: true });
+    fs.rmSync(thumb, { force: true });
+    throw e;
   } finally {
     fs.rmSync(list, { force: true });
     fs.rmSync(joined, { force: true });
