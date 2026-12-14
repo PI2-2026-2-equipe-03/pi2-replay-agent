@@ -4,6 +4,8 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+## [0.5.1] - 2026-12-14
+
 ### Corrigido
 - O instalador instala o ffmpeg para toda a máquina (`--scope machine`). Com o winget 1.30, a instalação falhava em PCs sem ffmpeg, porque pacotes portáteis no escopo do usuário são recusados com permissão de administrador.
 - Quando a instalação do ffmpeg falha, a mensagem mostra o código de saída do winget.
