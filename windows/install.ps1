@@ -216,12 +216,14 @@ if ($ffmpeg) {
   Ok "ffmpeg já disponível: $ffmpeg"
 } else {
   Progresso 0.1 "instalando via winget (pode levar alguns minutos)"
-  Rodar "winget install Gyan.FFmpeg" { winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements } | Out-Null
+  # --scope machine: o pacote é portátil, e o winget recusa instalá-lo no escopo do usuário quando
+  # está elevado (código -1978335107).
+  $codigo = Rodar "winget install Gyan.FFmpeg" { winget install -e --id Gyan.FFmpeg --scope machine --accept-package-agreements --accept-source-agreements }
   Progresso 0.8 "localizando ffmpeg.exe"
   $busca = @("$env:ProgramFiles\WinGet\Packages", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages")
   $achado = Get-ChildItem -Path $busca -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($achado) { $ffmpeg = $achado.FullName }
-  if (-not $ffmpeg) { Falha "ffmpeg não encontrado após a instalação." }
+  if (-not $ffmpeg) { Falha "ffmpeg não encontrado após a instalação (winget: código $codigo; veja o log)." }
   Ok "ffmpeg instalado: $ffmpeg"
 }
 Log "ffmpeg: $ffmpeg"
