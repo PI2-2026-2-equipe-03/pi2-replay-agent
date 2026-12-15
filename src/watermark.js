@@ -1,5 +1,5 @@
 // Replay vertical (9:16) e marca d'água: recorte central da câmera, logos dos patrocinadores
-// (cache local + grade de até 2x2 na faixa de baixo, cada uma até a sua `duracao`) e a marca
+// (cache local + linha única acima dos controles do player, cada uma até a sua `duracao`) e a marca
 // fixa da aplicação no canto superior direito (arte do pi2-frontend#184, em assets/marca-dagua).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,9 +10,11 @@ import { log } from './log.js';
 /** Resolução de saída do replay: vertical 9:16, perto da resolução real do recorte de uma câmera 1080p. */
 export const OUTPUT = { width: 720, height: 1280 };
 export const MAX_LOGOS = 4;
-// Faixa dos patrocinadores: de 68% a 82% da altura, acima dos controles do player e da legenda.
-const BAND_TOP = 0.68;
-const BAND_HEIGHT = 0.14;
+// Faixa dos patrocinadores, definida em 1080x1920: y de 1530 a 1680, logo acima dos controles do
+// player (últimos 10%), com 40 px de margem lateral.
+const BAND_TOP = 1530 / 1920;
+const BAND_HEIGHT = 150 / 1920;
+const BAND_MARGIN = 40 / 1080;
 const CELL_FILL = 0.8; // tamanho máximo da logo dentro da sua célula (metade da largura x uma linha)
 const OPACITY = 0.85;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -30,17 +32,16 @@ const even = (n) => Math.max(2, 2 * Math.round(n / 2));
 export const normalizeScale = (v) => (typeof v === 'number' && v > 0 && v <= 1 ? v : 1);
 
 /**
- * Células das logos na faixa de baixo: até 2 por linha (cada uma com metade da largura) e até
- * 2 linhas; linha com uma logo só fica centralizada. Devolve o centro e a caixa máxima de cada uma.
+ * Células das logos: uma linha única acima dos controles, com as logos lado a lado e o conjunto
+ * centralizado (uma logo sozinha ocupa a largura de duas). Devolve o centro e a caixa máxima de cada uma.
  */
 export function logoSlots(n, { width, height } = OUTPUT) {
-  const rows = n > 2 ? 2 : 1;
-  const rowH = (height * BAND_HEIGHT) / rows;
+  const cellW = (width * (1 - 2 * BAND_MARGIN)) / Math.max(n, 2);
+  const bandH = height * BAND_HEIGHT;
+  const cy = Math.round(height * BAND_TOP + bandH / 2);
   return Array.from({ length: n }, (_, i) => {
-    const row = Math.floor(i / 2);
-    const inRow = row === 0 ? Math.min(n, 2) : n - 2;
-    const cx = inRow === 1 ? width / 2 : (width / 2) * ((i % 2) + 0.5);
-    return { cx: Math.round(cx), cy: Math.round(height * BAND_TOP + rowH * (row + 0.5)), boxW: even((width / 2) * CELL_FILL), boxH: even(rowH * CELL_FILL) };
+    const cx = width / 2 + (i - (n - 1) / 2) * cellW;
+    return { cx: Math.round(cx), cy, boxW: even(cellW * CELL_FILL), boxH: even(bandH * CELL_FILL) };
   });
 }
 

@@ -16,14 +16,25 @@ const sponsor = (id, extra = {}) => ({ id_patrocinador: id, nome: `Patrocinador 
 
 // ---- Layout e filtro do ffmpeg (replay vertical) ----
 
-test('logoSlots monta uma grade de até 2x2 na faixa de baixo, centralizando a linha com uma logo', () => {
-  // 720x1280: faixa de 68% a 82% da altura (870 a 1050 px), células com metade da largura.
-  assert.deepEqual(logoSlots(1), [{ cx: 360, cy: 960, boxW: 288, boxH: 144 }]);
-  assert.deepEqual(logoSlots(2).map((s) => [s.cx, s.cy]), [[180, 960], [540, 960]]);
-  const three = logoSlots(3);
-  assert.deepEqual(three.map((s) => [s.cx, s.cy]), [[180, 915], [540, 915], [360, 1005]]);
-  assert.ok(three.every((s) => s.boxW === 288 && s.boxH === 72), 'duas linhas: caixa com metade da altura');
-  assert.deepEqual(logoSlots(4).map((s) => [s.cx, s.cy]), [[180, 915], [540, 915], [180, 1005], [540, 1005]]);
+test('logoSlots monta uma linha única e centralizada acima dos controles', () => {
+  // 720x1280: faixa de 1020 a 1120 px, entre as margens de 27 px.
+  assert.deepEqual(logoSlots(0), []);
+  assert.deepEqual(logoSlots(1), [{ cx: 360, cy: 1070, boxW: 266, boxH: 80 }]);
+  assert.deepEqual(logoSlots(2).map((s) => [s.cx, s.boxW]), [[193, 266], [527, 266]]);
+  assert.deepEqual(logoSlots(3).map((s) => [s.cx, s.boxW]), [[138, 178], [360, 178], [582, 178]]);
+  assert.deepEqual(logoSlots(4).map((s) => [s.cx, s.boxW]), [[110, 134], [277, 134], [443, 134], [610, 134]]);
+});
+
+test('logoSlots mantém as logos dentro das margens e acima dos controles, sem sobreposição', () => {
+  for (const out of [{ width: 720, height: 1280 }, { width: 1080, height: 1920 }]) {
+    for (let n = 1; n <= MAX_LOGOS; n++) {
+      const slots = logoSlots(n, out);
+      const label = `${n} logo(s) em ${out.width}x${out.height}`;
+      assert.ok(slots.every((s) => s.cy === slots[0].cy && s.cy + s.boxH / 2 <= out.height * 0.9), `${label}: uma linha, acima dos controles`);
+      assert.ok(slots[0].cx - slots[0].boxW / 2 >= 0 && slots.at(-1).cx + slots.at(-1).boxW / 2 <= out.width, `${label}: dentro da largura`);
+      assert.ok(slots.slice(1).every((s, i) => s.cx - s.boxW / 2 >= slots[i].cx + slots[i].boxW / 2), `${label}: sem sobreposição`);
+    }
+  }
 });
 
 test('normalizeScale aceita 0 < escala <= 1 e usa 1 no resto', () => {
@@ -35,11 +46,11 @@ test('normalizeScale aceita 0 < escala <= 1 e usa 1 no resto', () => {
 test('verticalFilter recorta o centro em 9:16 e aplica as logos com escala e duração', () => {
   const parts = verticalFilter({ logos: [{ duracao: 10 }, { duracao: 30, escala: 0.5 }] }).split(';');
   assert.equal(parts[0], "[0:v]crop=w='min(iw,trunc(ih*9/16/2)*2)':h='min(ih,trunc(iw*16/9/2)*2)',scale=720:1280,setsar=1[base]");
-  // Caixa de 288x144 (uma linha); a escala 0,5 reduz a caixa da segunda logo, mantendo a proporção.
-  assert.equal(parts[1], '[1:v]scale=w=288:h=144:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l0]');
-  assert.match(parts[2], /^\[base\]\[l0\]overlay=x=180-w\/2:y=960-h\/2:enable='lt\(t,10\)'\[m2\]$/);
-  assert.equal(parts[3], '[2:v]scale=w=144:h=72:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l1]');
-  assert.match(parts[4], /overlay=x=540-w\/2:y=960-h\/2:enable='lt\(t,30\)'/);
+  // Caixa de 266x80 (duas logos); a escala 0,5 reduz a caixa da segunda logo, mantendo a proporção.
+  assert.equal(parts[1], '[1:v]scale=w=266:h=80:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l0]');
+  assert.match(parts[2], /^\[base\]\[l0\]overlay=x=193-w\/2:y=1070-h\/2:enable='lt\(t,10\)'\[m2\]$/);
+  assert.equal(parts[3], '[2:v]scale=w=134:h=40:force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=0.85[l1]');
+  assert.match(parts[4], /overlay=x=527-w\/2:y=1070-h\/2:enable='lt\(t,30\)'/);
   assert.equal(parts.at(-1), '[m4]format=yuv420p[v]');
 });
 
@@ -211,11 +222,11 @@ function fixtures(dir) {
   };
 }
 
-// Saída 720x1280. Duas logos: centros em x=180 e x=540, y=960. Marca da aplicação reduzida a
+// Saída 720x1280. Duas logos: centros em x=193 e x=527, y=1070. Marca da aplicação reduzida a
 // 100x40 em (436, 56): centro em (486, 76).
 const MARK = [486, 76];
 
-test('cutVertical gera 9:16 com as logos na grade e respeita a duração de cada uma', { skip: noFfmpeg }, async (t) => {
+test('cutVertical gera 9:16 com as logos na linha e respeita a duração de cada uma', { skip: noFfmpeg }, async (t) => {
   const dir = tmpDir(t);
   const fx = fixtures(dir);
   const video = path.join(dir, 'out.mp4');
@@ -225,13 +236,14 @@ test('cutVertical gera 9:16 com as logos na grade e respeita a duração de cada
   });
 
   assert.equal(size(video), '720x1280');
-  near(pixel(video, 0.5, 180, 960), MAGENTA, 'logo 1 no início');
-  near(pixel(video, 0.5, 540, 960), CYAN, 'logo 2 no início');
+  near(pixel(video, 0.5, 193, 1070), MAGENTA, 'logo 1 no início');
+  near(pixel(video, 0.5, 527, 1070), CYAN, 'logo 2 no início');
   near(pixel(video, 0.5, 360, 640), GRAY, 'centro do vídeo (área de jogo) sem logo');
-  near(pixel(video, 0.5, 180, 820), GRAY, 'acima da faixa das logos');
-  near(pixel(video, 0.5, 540 + 60, 960), GRAY, 'parte transparente da logo 2 mostra o vídeo');
-  near(pixel(video, 1.5, 180, 960), GRAY, 'logo 1 some depois de 1 s');
-  near(pixel(video, 1.5, 540, 960), CYAN, 'logo 2 continua até 2 s');
+  near(pixel(video, 0.5, 193, 960), GRAY, 'acima da faixa das logos');
+  near(pixel(video, 0.5, 193, 1180), GRAY, 'área dos controles livre');
+  near(pixel(video, 0.5, 527 + 32, 1070), GRAY, 'parte transparente da logo 2 mostra o vídeo');
+  near(pixel(video, 1.5, 193, 1070), GRAY, 'logo 1 some depois de 1 s');
+  near(pixel(video, 1.5, 527, 1070), CYAN, 'logo 2 continua até 2 s');
 });
 
 test('cutVertical mostra a animação da marca e depois o PNG final no canto superior direito', { skip: noFfmpeg }, async (t) => {
@@ -273,10 +285,10 @@ test('makeClip aplica as logos e a marca e gera a miniatura do vídeo final', { 
   });
   assert.equal(res.logos, 1);
   assert.equal(res.appMark, true);
-  near(pixel(res.video, 1.5, 360, 960), MAGENTA, 'logo única centralizada');
+  near(pixel(res.video, 1.5, 360, 1070), MAGENTA, 'logo única centralizada');
   near(pixel(res.video, 1.5, ...MARK), BLUE, 'marca da aplicação');
   assert.equal(size(res.thumb), '720x1280');
-  near(pixel(res.thumb, 0, 360, 960), MAGENTA, 'miniatura com a logo');
+  near(pixel(res.thumb, 0, 360, 1070), MAGENTA, 'miniatura com a logo');
 });
 
 test('makeClip sem patrocinadores nem marca gera o vídeo vertical sem imagens', { skip: noFfmpeg }, async (t) => {
@@ -287,7 +299,7 @@ test('makeClip sem patrocinadores nem marca gera o vídeo vertical sem imagens',
   assert.equal(res.logos, 0);
   assert.equal(res.appMark, false);
   assert.equal(size(res.video), '720x1280');
-  near(pixel(res.video, 1, 360, 960), GRAY, 'faixa de baixo sem logo');
+  near(pixel(res.video, 1, 360, 1070), GRAY, 'faixa de baixo sem logo');
 });
 
 test('makeClip gera o replay sem as imagens se a marca d\'água falhar', { skip: noFfmpeg }, async (t) => {
