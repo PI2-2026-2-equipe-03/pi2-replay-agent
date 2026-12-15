@@ -4,6 +4,8 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-12-15
+
 ### Alterado
 - As logos dos patrocinadores saem em uma linha única logo acima dos controles do player, no lugar da grade de até 2x2 entre 68% e 82% da altura.
 
