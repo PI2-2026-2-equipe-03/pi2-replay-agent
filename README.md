@@ -34,7 +34,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/agent.js` | Núcleo: quadras, buffers, clique → recorte → fila → envio |
 | `src/recorder.js` | Buffer circular por câmera (um `ffmpeg` por câmera, com vigia) |
 | `src/clipper.js` | Recorte dos últimos N segundos a partir dos pedaços do buffer |
-| `src/watermark.js` | Replay vertical e marca d'água: cache das logos, grade dos patrocinadores, marca da aplicação e filtro do `ffmpeg` |
+| `src/watermark.js` | Replay vertical e marca d'água: cache das logos, linha dos patrocinadores, marca da aplicação e filtro do `ffmpeg` |
 | `assets/marca-dagua/` | Arte da marca da aplicação (animação de entrada e PNG final) |
 | `src/queue.js` | Fila local persistente dos replays |
 | `src/api.js` | Cliente da API Repeteco |
@@ -140,7 +140,7 @@ Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exig
 - envio: sucesso, erro definitivo com descarte no backend e remoção dos arquivos locais, limpeza dos clipes que não serão enviados, novas tentativas com espera crescente, `409` em `upload-urls` e falha só na miniatura;
 - trava de instância única, `ffmpeg` órfão e PID reaproveitado;
 - servidor HTTP local, porta ocupada, ausência de CORS e acesso pela rede local;
-- replay vertical e marca d'água: grade das logos, escala, filtro do `ffmpeg`, tentativas sem a marca, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
+- replay vertical e marca d'água: linha das logos, escala, filtro do `ffmpeg`, tentativas sem a marca, cache das logos (download, URL alterada, patrocinador removido, logos inválidas), limite de 4 logos e atualização periódica dos patrocinadores;
 - verificação visual: o teste gera vídeos 720x1280 e confere os pixels onde cada logo e a marca da aplicação devem (ou não) aparecer, incluindo a transparência, o fim da duração e a troca da animação pelo PNG.
 
 Os testes que usam o `ffmpeg` (processo órfão e marca d'água) são pulados se ele não estiver no `PATH`.
@@ -155,7 +155,7 @@ Os patrocinadores vêm da API em cada quadra (`patrocinadores[{ id_patrocinador,
 
 - baixa as logos para `data/logos/` (PNG, JPEG ou WebP, até 5 MB) e só baixa de novo quando a `foto_url` muda. Logo sem URL, com erro no download ou em formato que o `ffmpeg` não lê é ignorada e registrada no log;
 - busca os patrocinadores de novo a cada 10 minutos, sem reiniciar. Com a API fora do ar, mantém as logos atuais;
-- aplica até 4 logos por replay, na ordem da API, numa faixa de 68% a 82% da altura (acima dos controles do player): até 2 por linha e até 2 linhas, e uma logo sozinha na linha fica centralizada. Cada logo cabe numa caixa de 80% da sua célula, mantendo a proporção, com 85% de opacidade;
+- aplica até 4 logos por replay, na ordem da API, em uma linha única logo acima dos controles do player (de 80% a 87,5% da altura), lado a lado e com o conjunto centralizado. Cada logo cabe numa caixa de 80% da sua célula, mantendo a proporção, com 85% de opacidade;
 - reduz a caixa pela `escala` do patrocinador (0 a 1; ausente ou inválida vale 1);
 - mostra cada logo do início do replay até a sua `duracao` (em segundos).
 
