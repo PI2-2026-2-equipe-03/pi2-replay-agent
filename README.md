@@ -164,7 +164,7 @@ Vem da API em `quadras[].camera.composicao` (tabela `camera_composicao` do backe
 | `posicao_video` | `centro` ou `alto` | `centro` |
 | `arte_fundo` | `padrao`, `ondas`, `quadra` ou `liso` (arquivo `assets/fundos/<id>.png`) | `padrao` |
 
-Câmera sem composição (`null`) usa todos os padrões. Campo inválido usa o padrão daquele campo e vai para o log. As artes vêm do **pi2-frontend**: `ondas`, `quadra` e `liso` de `public/fundos/`, e `padrao` de `public/placeholder/default-placeholder.png`.
+Câmera sem composição (`null`) usa todos os padrões. Campo inválido usa o padrão daquele campo e vai para o log. As artes vêm do gerador do **pi2-frontend** e são as mesmas de `public/fundos/`, exibidas na prévia do administrador.
 
 #### Geometria
 
