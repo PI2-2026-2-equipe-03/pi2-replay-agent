@@ -162,24 +162,78 @@ test('loadConfig não tenta de novo quando a API recusa de forma definitiva', as
   assert.equal(agent.api.config.mock.callCount(), 1);
 });
 
-test('refreshSponsors atualiza o cache e as logos com a configuração da API', async (t) => {
+test('refreshRemoteConfig atualiza o cache e as logos com a configuração da API', async (t) => {
   const agent = makeAgent(t);
   const quadras = [{ id_quadra: 'Q1', nome: 'Quadra 1', camera: null, patrocinadores: [{ id_patrocinador: 'P1', nome: 'P', foto_url: null, duracao: 5 }] }];
   agent.api.config = mock.fn(async () => ({ ...remoteConfig(), quadras }));
   agent.logos.sync = mock.fn(async () => {});
-  await agent.refreshSponsors();
+  await agent.refreshRemoteConfig();
   assert.deepEqual(agent.logos.sync.mock.calls[0].arguments, [quadras]);
   const cached = JSON.parse(fs.readFileSync(path.join(agent.cfg.data_dir, 'remote-config.json'), 'utf8'));
   assert.deepEqual(cached.quadras, quadras);
 });
 
-test('refreshSponsors mantém as logos atuais com a API fora do ar', async (t) => {
+test('refreshRemoteConfig mantém as logos atuais com a API fora do ar', async (t) => {
   const agent = makeAgent(t);
   agent.api.config = mock.fn(async () => { throw new TypeError('fetch failed'); });
   agent.logos.sync = mock.fn(async () => {});
-  await agent.refreshSponsors();
+  await agent.refreshRemoteConfig();
   assert.equal(agent.logos.sync.mock.callCount(), 0);
-  assert.match(logged(logMock).at(-1), /patrocinadores não atualizados \(fetch failed\); mantendo as logos atuais/);
+  assert.match(logged(logMock).at(-1), /configuração não atualizada \(fetch failed\); mantendo as composições e logos atuais/);
+});
+
+// ---- Composição por câmera ----
+
+const court = (id, composicao) => ({ id_quadra: `Q${id}`, nome: `Quadra ${id}`, camera: { id_camera: `C${id}`, identificador: 'test', composicao } });
+const summary = (agent, id) => {
+  const { ratio, position, art } = agent.compositions.get(id).composition;
+  return [ratio.join(':'), position, path.basename(art)];
+};
+
+test('cada câmera fica com a sua composição, e a não configurada com o padrão', (t) => {
+  const agent = makeAgent(t);
+  agent.setCompositions([court(1, { proporcao: '4:5', posicao_video: 'alto', arte_fundo: 'ondas' }), court(2, null), { id_quadra: 'Q3', camera: null }]);
+  assert.deepEqual(summary(agent, 'C1'), ['4:5', 'alto', 'ondas.png']);
+  assert.deepEqual(summary(agent, 'C2'), ['16:9', 'centro', 'padrao.png']);
+  assert.equal(agent.compositions.size, 2);
+});
+
+test('com a API fora do ar, a composição vem do remote-config.json', async (t) => {
+  const agent = makeAgent(t);
+  agent.saveConfig({ ...remoteConfig(), quadras: [court(1, { proporcao: '1:1', arte_fundo: 'quadra' })] });
+  agent.api.config = mock.fn(async () => { throw new TypeError('fetch failed'); });
+  agent.setCompositions((await agent.loadConfig()).quadras);
+  assert.deepEqual(summary(agent, 'C1'), ['1:1', 'centro', 'quadra.png']);
+});
+
+test('a troca e a remoção da composição na API valem sem reiniciar', async (t) => {
+  const agent = makeAgent(t);
+  agent.logos.sync = mock.fn(async () => {});
+  agent.setCompositions([court(1, { proporcao: '4:3' })]);
+  agent.api.config = mock.fn(async () => ({ ...remoteConfig(), quadras: [court(1, { proporcao: '1:1', arte_fundo: 'liso' })] }));
+  await agent.refreshRemoteConfig();
+  assert.deepEqual(summary(agent, 'C1'), ['1:1', 'centro', 'liso.png']);
+  agent.api.config = mock.fn(async () => ({ ...remoteConfig(), quadras: [court(1, null)] }));
+  await agent.refreshRemoteConfig();
+  assert.deepEqual(summary(agent, 'C1'), ['16:9', 'centro', 'padrao.png']);
+});
+
+test('com a API fora do ar, a atualização mantém a composição atual', async (t) => {
+  const agent = makeAgent(t);
+  agent.setCompositions([court(1, { proporcao: '4:3' })]);
+  agent.api.config = mock.fn(async () => { throw new TypeError('fetch failed'); });
+  await agent.refreshRemoteConfig();
+  assert.equal(summary(agent, 'C1')[0], '4:3');
+});
+
+test('aviso de composição inválida sai uma vez, e não a cada ciclo', (t) => {
+  const agent = makeAgent(t);
+  const before = logged(logMock).length;
+  const quadras = [court(1, { posicao_video: 'baixo' })];
+  agent.setCompositions(quadras);
+  agent.setCompositions(quadras);
+  const lines = logged(logMock).slice(before).filter((l) => l.includes('posicao_video inválido'));
+  assert.equal(lines.length, 1);
 });
 
 // ---- Fila de envio ----

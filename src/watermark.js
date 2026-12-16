@@ -1,14 +1,14 @@
-// Replay vertical (9:16) e marca d'água: recorte central da câmera, logos dos patrocinadores
+// Replay vertical e marca d'água: vídeo na composição da câmera (ver composition.js), logos dos patrocinadores
 // (cache local + linha única acima dos controles do player, cada uma até a sua `duracao`) e a marca
 // fixa da aplicação no canto superior direito (arte do pi2-frontend#184, em assets/marca-dagua).
 import fs from 'node:fs';
 import path from 'node:path';
+import { OUTPUT, baseFilter, needsArt, resolveComposition } from './composition.js';
 import { ROOT } from './config.js';
 import { runFfmpeg } from './ffmpeg.js';
 import { log } from './log.js';
 
-/** Resolução de saída do replay: vertical 9:16, perto da resolução real do recorte de uma câmera 1080p. */
-export const OUTPUT = { width: 720, height: 1280 };
+export { OUTPUT };
 export const MAX_LOGOS = 4;
 // Faixa dos patrocinadores, definida em 1080x1920: y de 1530 a 1680, logo acima dos controles do
 // player (últimos 10%), com 40 px de margem lateral.
@@ -55,13 +55,14 @@ export function appMarkFiles(dir = APP_MARK_DIR) {
 
 /**
  * Filtro do ffmpeg do replay vertical. Entradas: 0 = vídeo da câmera; 1..n = logos; depois o clipe
- * de entrada da marca (se houver) e o PNG final. Saída: [v].
- * @param {{logos?:Array<{duracao:number, escala?:number}>, appMark?:{intro?:string|null, introSeconds?:number}|null}} o
+ * de entrada da marca (se houver), o PNG final e, por último, a arte de fundo (se houver). Saída: [v].
+ * @param {{logos?:Array<{duracao:number, escala?:number}>, appMark?:{intro?:string|null, introSeconds?:number}|null,
+ *   composition?:ReturnType<typeof resolveComposition>['composition']}} o
  */
-export function verticalFilter({ logos = [], appMark = null } = {}, out = OUTPUT) {
+export function verticalFilter({ logos = [], appMark = null, composition = resolveComposition(null).composition } = {}, out = OUTPUT) {
   const { width: W, height: H } = out;
-  // recorte central 9:16 (ou a imagem inteira, se ela já for mais estreita) e SAR 1:1
-  const parts = [`[0:v]crop=w='min(iw,trunc(ih*9/16/2)*2)':h='min(ih,trunc(iw*16/9/2)*2)',scale=${W}:${H},setsar=1[base]`];
+  const artInput = 1 + logos.length + (appMark ? (appMark.intro ? 2 : 1) : 0);
+  const parts = baseFilter(composition, artInput, out);
   let cur = 'base';
   const overlay = (input, args) => {
     const next = `m${parts.length}`;
@@ -91,32 +92,34 @@ export function verticalFilter({ logos = [], appMark = null } = {}, out = OUTPUT
 }
 
 /** Entradas do ffmpeg na ordem esperada por verticalFilter. O clipe só tem alfa com o decodificador libvpx. */
-function markInputs({ logos = [], appMark = null }) {
+function imageInputs({ logos, appMark, composition }) {
   const args = logos.flatMap((l) => ['-i', l.file]);
   if (appMark?.intro) args.push('-c:v', 'libvpx-vp9', '-i', appMark.intro);
   if (appMark) args.push('-loop', '1', '-framerate', '30', '-i', appMark.still);
+  if (needsArt(composition)) args.push('-i', composition.art);
   return args;
 }
 
 /**
- * Recorta `input` a partir de `offset` por `duration` segundos em 9:16, aplicando as logos e a
- * marca da aplicação. Sempre recodifica (o recorte vertical exige).
+ * Recorta `input` a partir de `offset` por `duration` segundos, na composição da câmera (sem ela,
+ * o padrão), aplicando as logos e a marca da aplicação. Sempre recodifica.
  * @param {{bin:string, input:string, output:string, offset:number, duration:number,
- *   logos?:Array<{file:string, duracao:number, escala?:number}>, appMark?:{still:string, intro?:string|null, introSeconds?:number}|null}} o
+ *   logos?:Array<{file:string, duracao:number, escala?:number}>, appMark?:{still:string, intro?:string|null, introSeconds?:number}|null,
+ *   composition?:ReturnType<typeof resolveComposition>['composition']}} o
  */
-export async function cutVertical({ bin, input, output, offset, duration, logos = [], appMark = null }) {
+export async function cutVertical({ bin, input, output, offset, duration, logos = [], appMark = null, composition = resolveComposition(null).composition }) {
   await runFfmpeg(bin, [
     '-ss', offset.toFixed(2), '-i', input,
-    ...markInputs({ logos, appMark }),
+    ...imageInputs({ logos, appMark, composition }),
     '-t', duration.toFixed(2),
-    '-filter_complex', verticalFilter({ logos, appMark }), '-map', '[v]',
+    '-filter_complex', verticalFilter({ logos, appMark, composition }), '-map', '[v]',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-an',
     '-movflags', '+faststart', output,
   ], { timeoutMs: 180000 });
 }
 
 /** Confere se o ffmpeg consegue decodificar a imagem (formato não suportado é recusado no download). */
-const decodes = (bin) => (file) => runFfmpeg(bin, ['-i', file, '-frames:v', '1', '-f', 'null', '-']);
+export const decodes = (bin) => (file) => runFfmpeg(bin, ['-i', file, '-frames:v', '1', '-f', 'null', '-']);
 
 /** Cache local das logos dos patrocinadores, por quadra (data/logos). */
 export class Logos {
