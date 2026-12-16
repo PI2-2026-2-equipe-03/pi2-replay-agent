@@ -4,6 +4,12 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+### Adicionado
+- Composição do replay por câmera, configurada pelo administrador: proporção, região do recorte (centro e zoom), posição do vídeo e arte de fundo (`padrao`, `ondas`, `quadra` ou `liso`). Mudanças valem sem reiniciar o agente (#18).
+
+### Alterado
+- **O padrão do replay passa de 9:16 em tela cheia para 16:9 sobre a arte de fundo `padrao`**, em toda câmera sem composição configurada. Para manter o formato anterior, configure `9:16` na câmera (#18).
+
 ## [0.6.0] - 2026-12-15
 
 ### Alterado

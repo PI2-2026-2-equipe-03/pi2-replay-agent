@@ -1,6 +1,6 @@
-// Prévia visual do replay vertical (9:16): gera replays sintéticos a partir de fontes 16:9, com as
-// logos dos patrocinadores e a marca da aplicação, e uma grade de frames para conferir recorte,
-// posição, tamanho, escala, transparência e duração sem câmera nem API.
+// Prévia visual do replay vertical: gera replays sintéticos a partir de fontes 16:9, cada um com uma
+// composição (proporção, recorte, posição e arte de fundo), as logos dos patrocinadores e a marca da
+// aplicação, e uma grade de frames para conferir o resultado sem câmera nem API.
 //
 //   npm run preview:watermark                      (logos de exemplo geradas pelo ffmpeg)
 //   npm run preview:watermark -- a.png b.jpg ...   (até 4 logos reais)
@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, defaultFfmpeg } from '../src/config.js';
+import { resolveComposition } from '../src/composition.js';
 import { runFfmpeg } from '../src/ffmpeg.js';
 import { MAX_LOGOS, appMarkFiles, cutVertical } from '../src/watermark.js';
 
@@ -28,12 +29,13 @@ const BACKGROUNDS = {
   claro: (w, h) => `color=c=0xf2f2f2:s=${w}x${h}:r=30`,
 };
 
+// `composicao` no formato da API; null = câmera não configurada (padrão).
 const SCENARIOS = [
-  { name: '720p-sem-logos', size: [1280, 720], bg: 'quadra', logos: 0 },
-  { name: '720p-1-logo', size: [1280, 720], bg: 'barras', logos: 1 },
-  { name: '720p-2-logos', size: [1280, 720], bg: 'quadra', logos: 2 },
-  { name: '1080p-3-logos', size: [1920, 1080], bg: 'claro', logos: 3 },
-  { name: '1080p-4-logos', size: [1920, 1080], bg: 'quadra', logos: 4 },
+  { name: '720p-padrao-sem-logos', size: [1280, 720], bg: 'quadra', logos: 0, composicao: null },
+  { name: '720p-9x16-1-logo', size: [1280, 720], bg: 'barras', logos: 1, composicao: { proporcao: '9:16' } },
+  { name: '720p-4x3-alto-ondas-2-logos', size: [1280, 720], bg: 'quadra', logos: 2, composicao: { proporcao: '4:3', posicao_video: 'alto', arte_fundo: 'ondas' } },
+  { name: '1080p-1x1-quadra-3-logos', size: [1920, 1080], bg: 'claro', logos: 3, composicao: { proporcao: '1:1', arte_fundo: 'quadra' } },
+  { name: '1080p-4x5-zoom-liso-4-logos', size: [1920, 1080], bg: 'barras', logos: 4, composicao: { proporcao: '4:5', recorte: { x: 0.3, y: 0.3, zoom: 1.6 }, arte_fundo: 'liso' } },
 ];
 
 // Logos de exemplo: faixa larga, círculo com transparência, vertical e pequena.
@@ -71,7 +73,7 @@ async function main() {
     const video = path.join(out, `${s.name}.mp4`);
     await runFfmpeg(bin, ['-f', 'lavfi', '-i', BACKGROUNDS[s.bg](w, h), '-t', String(CLIP_SECONDS),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '30', '-f', 'mpegts', source]);
-    await cutVertical({ bin, input: source, output: video, offset: 0, duration: CLIP_SECONDS, logos, appMark });
+    await cutVertical({ bin, input: source, output: video, offset: 0, duration: CLIP_SECONDS, logos, appMark, composition: resolveComposition(s.composicao).composition });
     fs.rmSync(source, { force: true });
 
     for (const at of FRAMES_AT) {
