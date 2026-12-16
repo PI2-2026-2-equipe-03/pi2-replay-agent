@@ -202,7 +202,15 @@ npm run preview:watermark                       # logos de exemplo
 npm run preview:watermark -- logo1.png logo2.jpg   # até 4 logos reais
 ```
 
-Gera em `data/preview/` um `.mp4` 720x1280 por cenário (as cinco proporções, as quatro artes de fundo, posição `alto`, zoom e de 0 a 4 logos com escalas diferentes) e `watermark-preview.png`, uma grade com os frames de 1 s (entrada da marca), 2,5 s (marca em cor) e 6 s (marca em cinza) de cada cenário. No frame de 6 s, a segunda logo (duração de 4 s) já sumiu.
+Gera em `data/preview/`, separado por pasta:
+
+| Pasta | Conteúdo |
+|---|---|
+| `composicao/<proporção>/<posição>/<arte>.png` | As 40 combinações de proporção, posição e arte de fundo |
+| `recorte/<proporção>/zoom-<z>/<ponto>.png` | Zoom 1, 2 e 3 com o centro do recorte em 9 pontos do frame, em cada proporção |
+| `camera-4x3/<proporção>.png` | Fonte 4:3 (DVR analógico) em cada proporção |
+| `sem-arte/<proporção>.png` | O fundo azul liso usado quando nenhuma arte pode ser lida |
+| `logos/` | Um `.mp4` por cenário (0 a 4 logos) e `watermark-preview.png`, uma grade com os frames de 1 s (entrada da marca), 2,5 s (marca em cor) e 6 s (marca em cinza) |
 
 ## Instalar no PC da arena
 
