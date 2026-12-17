@@ -2,6 +2,12 @@
 
 Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/). Cada versão publicada recebe uma tag `vX.Y.Z`.
 
+## [Não lançado]
+
+### Alterado
+- Painel local refeito com a identidade visual do frontend: logo, cores, fontes e tema claro/escuro, com os dados organizados por hierarquia.
+- A lista de replays não exibe mais o player, já que os vídeos ficam em um bucket privado.
+
 ## [0.7.0] - 2026-12-17
 
 ### Adicionado
