@@ -2,7 +2,7 @@
 
 Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/). Cada versão publicada recebe uma tag `vX.Y.Z`.
 
-## [Não lançado]
+## [0.7.0] - 2026-12-17
 
 ### Adicionado
 - Composição do replay por câmera, configurada pelo administrador: proporção, região do recorte (centro e zoom), posição do vídeo e arte de fundo (`padrao`, `ondas`, `quadra` ou `liso`). Mudanças valem sem reiniciar o agente (#18).
