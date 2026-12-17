@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Recorder } from './recorder.js';
 import { makeClip } from './clipper.js';
+import { describeComposition, resolveComposition } from './composition.js';
 import { Api, ApiError } from './api.js';
 import { Queue } from './queue.js';
 import { Logos, appMarkFiles } from './watermark.js';
@@ -11,8 +12,8 @@ import { VERSION } from './config.js';
 import { log } from './log.js';
 import { createLimiter, freeBytes, sleep, stamp } from './util.js';
 
-// Intervalo da manutenção: busca de novo os patrocinadores (mudanças no cadastro sem reiniciar o
-// agente) e confere o espaço em disco.
+// Intervalo da manutenção: busca de novo os patrocinadores e a composição das câmeras (mudanças no
+// cadastro sem reiniciar o agente) e confere o espaço em disco.
 const MAINTENANCE_MS = 10 * 60_000;
 // Recortes simultâneos: cada um recodifica o vídeo (libx264). Sem limite, cliques em várias quadras
 // ao mesmo tempo saturam a CPU e atrapalham os ffmpeg que gravam o buffer.
@@ -29,6 +30,7 @@ export class Agent {
     this.appMark = appMarkFiles(); // marca da aplicação; sem os arquivos, o replay sai sem ela
     if (!this.appMark) log('marca da aplicação não encontrada em assets/marca-dagua; replays sem a marca');
     this.recorders = new Map(); // id_quadra -> Recorder
+    this.compositions = new Map(); // id_camera -> { raw, composition }
     this.order = [];
     this.arenaName = '';
     this.state = 'iniciando';
@@ -79,14 +81,28 @@ export class Agent {
     return this.logos.sync(quadras).catch((e) => log(`logos dos patrocinadores não atualizadas: ${e.message}`));
   }
 
-  /** Busca de novo a configuração para atualizar os patrocinadores (as quadras só mudam ao reiniciar). */
-  async refreshSponsors() {
+  /** Guarda a composição de cada câmera; vale a partir do próximo recorte. Só registra o que mudou. */
+  setCompositions(quadras) {
+    for (const q of quadras) {
+      if (!q.camera) continue;
+      const raw = JSON.stringify(q.camera.composicao ?? null);
+      if (this.compositions.get(q.camera.id_camera)?.raw === raw) continue;
+      const { composition, warnings } = resolveComposition(q.camera.composicao);
+      this.compositions.set(q.camera.id_camera, { raw, composition });
+      for (const w of warnings) log(`[${q.nome}] composição: ${w}`);
+      log(`[${q.nome}] composição${raw === 'null' ? ' padrão' : ''}: ${describeComposition(composition)}`);
+    }
+  }
+
+  /** Busca de novo a configuração para atualizar composições e patrocinadores (as quadras só mudam ao reiniciar). */
+  async refreshRemoteConfig() {
     try {
       const rc = await this.api.config();
       this.saveConfig(rc);
+      this.setCompositions(rc.quadras);
       await this.syncLogos(rc.quadras);
     } catch (e) {
-      log(`patrocinadores não atualizados (${e.message}); mantendo as logos atuais`);
+      log(`configuração não atualizada (${e.message}); mantendo as composições e logos atuais`);
     }
   }
 
@@ -112,10 +128,11 @@ export class Agent {
   async start() {
     const rc = await this.loadConfig();
     this.arenaName = rc.arena.nome;
+    this.setCompositions(rc.quadras);
     this.syncLogos(rc.quadras);
     this.checkDisk();
     this.refreshTimer = setInterval(() => {
-      this.refreshSponsors();
+      this.refreshRemoteConfig();
       this.checkDisk();
     }, MAINTENANCE_MS);
     this.refreshTimer.unref();
@@ -131,7 +148,7 @@ export class Agent {
         log(`quadra "${q.nome}": ${e.message}: ignorada`);
         continue;
       }
-      const rec = new Recorder(this.cfg, { quadra: q.id_quadra, name: q.nome, source });
+      const rec = new Recorder(this.cfg, { quadra: q.id_quadra, camera: q.camera.id_camera, name: q.nome, source });
       this.recorders.set(q.id_quadra, rec);
       this.order.push(q.id_quadra);
     }
@@ -238,6 +255,7 @@ export class Agent {
       const res = await this.clipSlots(() => makeClip({
         cfg: this.cfg, recorder: this.recorders.get(r.quadra), pressedAt: r.pressed_at, id: r.id,
         logos: this.logos.forCourt(r.quadra), appMark: this.appMark,
+        composition: this.compositions.get(this.recorders.get(r.quadra).cam.camera)?.composition,
       }));
       Object.assign(r, {
         clip_start: res.start,
