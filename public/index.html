@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#103A9E">
-<title>Repeteco · Painel do agente</title>
+<title>Repeteco · Painel do Agente de Replay</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 380'%3E%3Crect width='380' height='380' rx='104' fill='%23103A9E'/%3E%3Cg transform='translate(190 181.3) scale(1.45)'%3E%3Cpath d='M-87.5 0H87.5A87.5 87.5 0 1 0 41.08 77.26' fill='none' stroke='%23F2C111' stroke-width='26'/%3E%3Cpolygon points='55.23,112.54 83.58,54.66 19.74,45.79' fill='%23F2C111' stroke='%23F2C111' stroke-width='7' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <script>
   // Aplica o tema antes da primeira pintura, para não piscar. Padrão claro, como no frontend.
@@ -30,11 +30,14 @@
     --warning: oklch(0.8 0.15 85);
     --warning-strong: oklch(0.58 0.12 75);
     --danger: oklch(0.58 0.2 25);
+    --info: oklch(0.54 0.19 250);
     --brand-blue: #103a9e;
     --brand-text: #103a9e;
     --brand-yellow: #f2c111;
     --shadow-xs: 0 1px 2px oklch(0.24 0.03 260 / 0.06);
     --shadow-sm: 0 1px 3px oklch(0.24 0.03 260 / 0.08), 0 1px 2px oklch(0.24 0.03 260 / 0.04);
+    --ink: black;
+    --ink-keep: 84%;
     --font-sans: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --font-display: 'Geologica', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
@@ -66,8 +69,11 @@
     --warning: oklch(0.82 0.15 85);
     --warning-strong: oklch(0.82 0.15 85);
     --danger: oklch(0.68 0.21 25);
+    --info: oklch(0.72 0.17 245);
     --brand-blue: #1e4bb8;
     --brand-text: oklch(0.7 0.12 260);
+    --ink: white;
+    --ink-keep: 84%;
     --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.35);
     --shadow-sm: 0 1px 3px oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.25);
   }
@@ -114,21 +120,29 @@
 
   main { padding-block: 1.5rem 3rem; display: grid; gap: 2rem; }
 
-  /* Status: sempre ponto + texto, nunca só cor. O texto fica em --foreground por contraste. */
-  .status {
+  /* Componentes com tom (badge, caixa e faixa): fundo suave e texto/ícone na cor do status, 100% opacos.
+     O tom vem de .is-success / .is-warning / .is-danger; sem classe, fica neutro. O texto usa o mesmo
+     tom ajustado por --ink, para passar de 4,5:1. Sempre ícone ou texto junto, nunca só cor. */
+  .status, .notice, .banner {
     --tone: var(--muted-foreground);
+    color: color-mix(in oklch, var(--tone) var(--ink-keep), var(--ink));
+  }
+  .is-success { --tone: var(--success); }
+  .is-warning { --tone: var(--warning-strong); }
+  .is-danger { --tone: var(--danger); }
+  .is-info { --tone: var(--info); }
+
+  .status {
     display: inline-flex; align-items: center; gap: 0.5rem; width: fit-content;
     padding: 0.125rem 0.625rem;
-    border: 1px solid color-mix(in oklch, var(--tone) 35%, transparent);
     border-radius: var(--radius-md);
     background: color-mix(in oklch, var(--tone) 12%, transparent);
-    color: var(--foreground);
-    font-size: var(--text-sm); font-weight: 500; white-space: nowrap;
+    font-size: var(--text-sm); font-weight: 600; white-space: nowrap;
   }
-  .status::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--tone); }
-  .status.is-success { --tone: var(--success); }
-  .status.is-warning { --tone: var(--warning-strong); }
-  .status.is-danger { --tone: var(--danger); }
+  .status svg { width: 1rem; height: 1rem; }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes pulse { 50% { opacity: 0.4; } }
 
   .label {
     font: 500 var(--text-2xs)/1.3 var(--font-mono);
@@ -138,8 +152,9 @@
 
   /* Arena + dados do agente */
   .overview { display: grid; gap: 1.25rem; }
-  .overview-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.75rem; }
+  .overview-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
   .overview h1 { font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; color: var(--brand-text); }
+  .overview h1.is-placeholder { color: var(--muted-foreground); }
   .facts { display: grid; border-block: 1px solid var(--border); }
   .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; min-width: 0; }
   .fact + .fact { border-top: 1px solid var(--border); }
@@ -163,22 +178,39 @@
   }
   .dark .card { border-color: var(--border); }
   .camera { display: flex; flex-direction: column; gap: 1rem; }
+  /* Linha com quebra: o status fica ao lado do nome e só desce quando não couber, com 0,5rem no mínimo entre eles. */
   .camera-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .camera h3, .replay h3 { font-size: var(--text-base); font-weight: 600; line-height: 1.25; }
+  .camera h3, .replay h3 { font-size: var(--text-base); font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+  /* Nome medido pela maior palavra (não pelo texto todo): quebra em linhas ao lado do status, que só desce quando nem ela cabe. */
+  .camera-head h3 { flex: 1 1 0; min-width: min-content; }
   .stats { display: flex; gap: 2rem; }
   .stats dd { font: 600 var(--text-3xl)/1.1 var(--font-display); font-variant-numeric: tabular-nums; margin-top: 0.25rem; }
 
   .notice {
     padding: 0.5rem 0.75rem;
-    border: 1px solid color-mix(in oklch, var(--danger) 35%, transparent);
+    border: 1px solid color-mix(in oklch, var(--tone) 35%, transparent);
     border-radius: var(--radius-md);
-    background: color-mix(in oklch, var(--danger) 8%, transparent);
-    font-size: var(--text-sm); overflow-wrap: anywhere;
+    background: color-mix(in oklch, var(--tone) 10%, transparent);
+    font-size: var(--text-sm); font-weight: 500; overflow-wrap: anywhere;
   }
-  .notice.is-warning {
-    border-color: color-mix(in oklch, var(--warning-strong) 35%, transparent);
-    background: color-mix(in oklch, var(--warning) 12%, transparent);
+
+  /* Faixa de estado do agente: primeira coisa do conteúdo, com o mesmo padding da página e cantos
+     arredondados como os badges. Sem borda. */
+  .banner {
+    display: flex; align-items: flex-start; gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-md);
+    /* oklab: em oklch o matiz do vermelho misturado a um fundo azulado interpola pelo azul */
+    background: color-mix(in oklab, var(--tone) 14%, var(--background));
   }
+  .banner > svg { width: 2rem; height: 2rem; }
+  .banner-body { min-width: 0; display: grid; gap: 0.25rem; }
+  .banner h2 { font-size: var(--text-xl); font-weight: 700; line-height: 1.25; }
+  .banner p { font-size: var(--text-sm); font-weight: 500; }
+  .banner-details { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; margin-top: 0.75rem; }
+  .banner-details:empty { display: none; }
+  .banner .label { color: inherit; }
+  .banner dd { margin-top: 0.125rem; font: 500 var(--text-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
 
   .button {
@@ -193,8 +225,6 @@
   .button:active { transform: scale(0.98); }
   .button:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 70%, transparent); outline-offset: 2px; }
   .button svg { width: 1rem; height: 1rem; }
-  .message { font-size: var(--text-sm); color: var(--muted-foreground); overflow-wrap: anywhere; }
-  .message:empty { display: none; }
 
   /* Detalhes técnicos: recolhidos, último nível da hierarquia */
   .details { border-top: 1px solid var(--border); }
@@ -205,7 +235,8 @@
   .details summary::-webkit-details-marker { display: none; }
   .details summary::after { content: '+'; font: 500 var(--text-base)/1 var(--font-mono); color: var(--muted-foreground); }
   .details[open] summary::after { content: '−'; }
-  .details dl { display: grid; gap: 0.75rem; padding-bottom: 0.25rem; }
+  .details-body { display: grid; gap: 0.75rem; padding-bottom: 0.25rem; }
+  .details dl { display: grid; gap: 0.75rem; }
   .details dd {
     margin-top: 0.125rem;
     font: 400 var(--text-xs)/1.5 var(--font-mono);
@@ -213,15 +244,25 @@
   }
   .details:not([open]) { margin-bottom: -0.75rem; }
 
-  /* Log de replays: lista densa, sem player */
+  /* Log de replays: uma linha por replay (em colunas no desktop), sem player. Erros e alertas ficam nos detalhes. */
   .replays { padding: 0; }
-  .replay { display: grid; gap: 0.75rem; padding: 1rem; }
+  .replays-head { display: none; }
+  .replay { padding: 1rem; }
   .replay + .replay { border-top: 1px solid var(--border); }
-  .replay-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .replay-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; min-width: 0; }
+  .replay .details { margin-top: 0.75rem; }
+  .replay-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1rem;
+    grid-template-areas: "when status" "court court" "meta meta";
+  }
+  .replay-when { grid-area: when; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; }
   .replay-time { font: 600 var(--text-xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
-  .replay-meta { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
-  .replay-meta dd { font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 0.125rem; }
+  .replay-court { grid-area: court; }
+  .replay-row > .status { grid-area: status; }
+  .replay-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
+  .cell { min-width: 0; }
+  .cell[data-empty] { display: none; }
+  .cell-label { display: block; }
+  .cell-value { display: block; margin-top: 0.125rem; font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
   .empty { padding: 2rem 1rem; text-align: center; font-size: var(--text-sm); color: var(--muted-foreground); }
 
   @media (min-width: 40rem) {
@@ -236,6 +277,15 @@
     .header-inner, main { padding-inline: 2rem; }
     main { padding-block-start: 2rem; }
   }
+  @media (min-width: 64rem) {
+    .replays-head, .replay-row { grid-template-columns: 8rem minmax(7rem, 1fr) 11rem 6rem 6rem 11rem; gap: 0 1rem; }
+    .replays-head { display: grid; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+    .replay-row { grid-template-areas: none; }
+    .replay-when, .replay-court, .replay-row > .status { grid-area: auto; }
+    .replay-meta { display: contents; }
+    .cell[data-empty] { display: block; }
+    .cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   @media (min-width: 48rem) and (pointer: fine) {
     :root { --touch: 36px; }
   }
@@ -244,10 +294,22 @@
   }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
+    .spin { animation: pulse 1.6s ease-in-out infinite; }
   }
 </style>
 </head>
 <body>
+<!-- Ícones dos status, do Lucide (ISC), os mesmos do lucide-react usado no frontend. -->
+<svg hidden>
+  <defs fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <symbol id="icon-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="icon-octagon-alert" viewBox="0 0 24 24"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></symbol>
+    <symbol id="icon-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+    <symbol id="icon-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m6.18 5.276 3.1 3.899"/></symbol>
+    <symbol id="icon-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+  </defs>
+</svg>
 <header class="header">
   <div class="header-inner">
     <span class="logo">
@@ -261,7 +323,7 @@
         <path fill="currentColor" d="M357.0 282.0V181.55V97.20H406.0V170.7H408.79Q410.9 141.3 417.02 124.32Q423.15 107.35 432.42 100.17Q441.7 93.0 453.25 93.0Q459.54 93.0 466.37 94.75Q473.19 96.5 479.84 100.35L477.04 163.35Q469.34 158.8 462.0 156.52Q454.65 154.25 448.0 154.25Q436.79 154.25 429.09 160.55Q421.4 166.85 417.37 179.10Q413.34 191.35 413.34 208.85V282.0ZM569.45 286.9Q543.2 286.9 525.52 279.37Q507.85 271.85 497.0 258.72Q486.15 245.6 481.42 228.8Q476.7 212.0 476.7 193.45Q476.7 173.5 481.77 155.3Q486.85 137.10 497.52 122.92Q508.2 108.75 525.17 100.52Q542.15 92.30 565.95 92.30Q589.75 92.30 606.72 100.52Q623.7 108.75 633.85 123.45Q644.0 138.15 646.97 157.4Q649.95 176.65 646.1 199.05L512.05 201.15V170.35L602.7 168.60L595.35 186.45Q597.45 170.35 594.82 159.32Q592.2 148.3 585.2 142.52Q578.2 136.75 565.95 136.75Q553.0 136.75 545.3 143.4Q537.6 150.05 534.45 162.12Q531.3 174.2 531.3 190.65Q531.3 219.0 540.75 231.95Q550.2 244.9 569.8 244.9Q578.2 244.9 583.8 242.8Q589.4 240.7 592.9 236.67Q596.4 232.65 597.8 226.87Q599.2 221.1 598.85 213.75L650.65 216.55Q651.7 228.1 648.37 240.35Q645.05 252.6 635.95 263.1Q626.85 273.6 610.57 280.25Q594.3 286.9 569.45 286.9ZM659.05 333.8V163.0V97.20H708.74V154.25H711.19Q715.05 133.60 722.75 119.77Q730.44 105.95 742.52 99.12Q754.59 92.30 771.74 92.30Q793.44 92.30 808.67 103.32Q823.89 114.35 831.77 135.87Q839.64 157.4 839.64 188.9Q839.64 222.85 830.72 244.55Q821.8 266.25 806.39 276.57Q790.99 286.9 771.39 286.9Q755.64 286.9 743.57 280.25Q731.49 273.6 723.62 259.77Q715.74 245.95 712.59 224.95H709.44Q711.19 235.1 712.59 246.12Q713.99 257.15 714.87 267.82Q715.74 278.5 715.74 288.3V333.8ZM750.05 240.35Q761.24 240.35 768.42 233.35Q775.59 226.35 778.92 214.97Q782.24 203.60 782.24 191.0Q782.24 177.0 778.57 165.62Q774.89 154.25 767.72 147.42Q760.55 140.60 750.05 140.60Q743.39 140.60 737.09 143.57Q730.8 146.55 725.89 152.67Q720.99 158.8 718.02 168.25Q715.05 177.7 715.05 191.0V193.10Q715.05 203.60 717.14 211.3Q719.24 219.0 722.74 224.6Q726.24 230.2 730.8 233.7Q735.34 237.2 740.24 238.77Q745.14 240.35 750.05 240.35ZM936.59 286.9Q910.34 286.9 892.67 279.37Q874.99 271.85 864.14 258.72Q853.29 245.6 848.57 228.8Q843.84 212.0 843.84 193.45Q843.84 173.5 848.92 155.3Q853.99 137.10 864.67 122.92Q875.34 108.75 892.32 100.52Q909.29 92.30 933.09 92.30Q956.89 92.30 973.87 100.52Q990.84 108.75 1000.99 123.45Q1011.14 138.15 1014.12 157.4Q1017.09 176.65 1013.24 199.05L879.19 201.15V170.35L969.84 168.60L962.49 186.45Q964.59 170.35 961.97 159.32Q959.34 148.3 952.34 142.52Q945.34 136.75 933.09 136.75Q920.14 136.75 912.44 143.4Q904.74 150.05 901.59 162.12Q898.44 174.2 898.44 190.65Q898.44 219.0 907.89 231.95Q917.34 244.9 936.94 244.9Q945.34 244.9 950.94 242.8Q956.54 240.7 960.04 236.67Q963.54 232.65 964.94 226.87Q966.34 221.1 965.99 213.75L1017.79 216.55Q1018.84 228.1 1015.52 240.35Q1012.19 252.6 1003.09 263.1Q993.99 273.6 977.72 280.25Q961.44 286.9 936.59 286.9ZM1099.35 286.2Q1066.8 286.2 1050.87 269.57Q1034.95 252.95 1034.95 217.95V141.3H1014.65V105.60H1015.69Q1037.4 102.80 1046.5 91.07Q1055.6 79.35 1057.7 55.55V54.85H1090.95V97.20H1133.3V142.70H1090.95V212.7Q1090.95 226.0 1097.42 231.6Q1103.9 237.2 1113.35 237.2Q1118.25 237.2 1123.5 235.8Q1128.75 234.4 1133.3 231.95V281.3Q1122.45 284.45 1114.05 285.32Q1105.65 286.2 1099.35 286.2ZM1225.0 286.9Q1198.75 286.9 1181.07 279.37Q1163.39 271.85 1152.55 258.72Q1141.7 245.6 1136.97 228.8Q1132.25 212.0 1132.25 193.45Q1132.25 173.5 1137.32 155.3Q1142.39 137.10 1153.07 122.92Q1163.75 108.75 1180.72 100.52Q1197.7 92.30 1221.5 92.30Q1245.3 92.30 1262.27 100.52Q1279.25 108.75 1289.4 123.45Q1299.55 138.15 1302.52 157.4Q1305.5 176.65 1301.64 199.05L1167.6 201.15V170.35L1258.25 168.60L1250.89 186.45Q1253.0 170.35 1250.37 159.32Q1247.75 148.3 1240.75 142.52Q1233.75 136.75 1221.5 136.75Q1208.55 136.75 1200.85 143.4Q1193.14 150.05 1190.0 162.12Q1186.85 174.2 1186.85 190.65Q1186.85 219.0 1196.3 231.95Q1205.75 244.9 1225.35 244.9Q1233.75 244.9 1239.35 242.8Q1244.95 240.7 1248.45 236.67Q1251.95 232.65 1253.35 226.87Q1254.75 221.1 1254.39 213.75L1306.19 216.55Q1307.25 228.1 1303.92 240.35Q1300.6 252.6 1291.5 263.1Q1282.39 273.6 1266.12 280.25Q1249.85 286.9 1225.0 286.9ZM1402.45 286.9Q1377.6 286.9 1359.75 279.37Q1341.89 271.85 1330.69 258.55Q1319.5 245.25 1314.25 228.1Q1309.0 210.95 1309.0 191.7Q1309.0 172.10 1314.25 154.42Q1319.5 136.75 1330.52 122.57Q1341.55 108.4 1359.22 100.35Q1376.89 92.30 1401.75 92.30Q1431.14 92.30 1449.17 103.32Q1467.19 114.35 1474.37 131.85Q1481.55 149.35 1478.39 169.65L1429.39 173.5Q1430.1 160.9 1426.77 152.67Q1423.45 144.45 1416.8 140.42Q1410.14 136.4 1400.7 136.4Q1392.3 136.4 1385.82 139.55Q1379.35 142.70 1374.97 149.17Q1370.6 155.65 1368.32 165.45Q1366.05 175.25 1366.05 188.9Q1366.05 206.4 1370.07 219.0Q1374.1 231.6 1382.32 238.25Q1390.55 244.9 1403.14 244.9Q1416.1 244.9 1422.75 238.60Q1429.39 232.3 1431.5 222.67Q1433.6 213.05 1432.2 203.60L1484.35 206.05Q1486.44 221.45 1482.94 235.97Q1479.44 250.5 1469.47 262.05Q1459.5 273.6 1442.87 280.25Q1426.25 286.9 1402.45 286.9ZM1577.45 286.9Q1550.85 286.9 1530.19 276.22Q1509.55 265.55 1498.0 244.02Q1486.45 222.5 1486.45 189.95Q1486.45 156.0 1498.52 134.47Q1510.6 112.95 1531.42 102.62Q1552.25 92.30 1578.5 92.30Q1605.8 92.30 1626.27 102.97Q1646.75 113.65 1658.12 135.17Q1669.5 156.7 1669.5 189.60Q1669.5 223.55 1657.42 245.07Q1645.35 266.6 1624.52 276.75Q1603.7 286.9 1577.45 286.9ZM1578.85 245.25Q1589.7 245.25 1597.05 239.12Q1604.4 233.0 1608.25 221.1Q1612.1 209.2 1612.1 192.75Q1612.1 174.55 1607.9 162.12Q1603.7 149.70 1595.82 143.05Q1587.95 136.4 1576.75 136.4Q1566.25 136.4 1558.9 142.52Q1551.55 148.65 1547.69 160.55Q1543.85 172.45 1543.85 189.25Q1543.85 215.85 1553.12 230.55Q1562.4 245.25 1578.85 245.25Z"/>
       </svg>
     </span>
-    <span class="header-label">Painel do agente</span>
+    <span class="header-label">Painel do Agente</span>
     <span class="spacer"></span>
     <button class="icon-button" id="theme" type="button">
       <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
@@ -270,15 +332,22 @@
   </div>
 </header>
 <main>
+  <section class="banner is-danger" id="banner" role="alert" hidden>
+    <svg id="banner-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-octagon-alert"/></svg>
+    <div class="banner-body">
+      <h2 id="banner-title"></h2>
+      <p id="banner-text"></p>
+      <dl class="banner-details" id="banner-details"></dl>
+    </div>
+  </section>
   <section class="overview">
     <div class="overview-head">
       <div>
         <p class="label">Arena</p>
-        <h1 id="arena">–</h1>
+        <h1 id="arena" class="is-placeholder">Identificando a arena…</h1>
       </div>
-      <span class="status" id="state" role="status">Carregando…</span>
+      <span class="status" id="state" role="status"><svg class="spin" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-loader-circle"/></svg>Carregando…</span>
     </div>
-    <p class="notice is-warning" id="notice" hidden></p>
     <dl class="facts">
       <div class="fact"><dt class="label">Servidor</dt><dd class="is-text" id="server">–</dd></div>
       <div class="fact"><dt class="label">Duração do replay</dt><dd id="window">–</dd></div>
@@ -303,40 +372,122 @@ const fmt = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR') : '–';
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
 const num = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const item = (label, value) => `<div><dt class="label">${label}</dt><dd>${esc(value)}</dd></div>`;
-const REPLAY_STATUS = {
-  enviado: ['Enviado', 'is-success'],
-  pendente: ['Aguardando envio', 'is-warning'],
-  processando: ['Processando', 'is-warning'],
-  erro: ['Erro', 'is-danger'],
+const STATUS = {
+  success: { tone: 'is-success', icon: 'circle-check' },
+  warning: { tone: 'is-warning', icon: 'triangle-alert' },
+  danger: { tone: 'is-danger', icon: 'octagon-alert' },
+  waiting: { tone: 'is-warning', icon: 'hourglass' },
+  loading: { tone: 'is-warning', icon: 'loader-circle' },
+  starting: { tone: 'is-info', icon: 'loader-circle' },
 };
+const REPLAY_STATUS = {
+  enviado: ['Enviado', STATUS.success],
+  pendente: ['Aguardando envio', STATUS.waiting],
+  processando: ['Processando', STATUS.loading],
+  erro: ['Erro', STATUS.danger],
+};
+const statusContent = (text, { icon }) =>
+  `<svg${icon === 'loader-circle' ? ' class="spin"' : ''} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-${icon}"/></svg>${esc(text)}`;
+// Só mexe no DOM quando o status muda: o polling não reinicia a animação nem repete o anúncio.
+function drawStatus(el, text, status) {
+  const key = status.icon + text;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.className = 'status ' + status.tone;
+  el.innerHTML = statusContent(text, status);
+}
 const msgs = {};
-let camsKey = '';
+let camsKey = null;
 let replaysKey = null;
+let lastOk = null;
+let arenaKnown = false;
 
-function setState(text, tone) {
-  const el = $('#state');
-  if (el.textContent !== text) el.textContent = text;
-  el.className = 'status ' + tone;
+// Faixa de largura total com o detalhamento do erro do agente; sem argumento, esconde.
+function setBanner(banner) {
+  const el = $('#banner');
+  el.hidden = !banner;
+  if (!banner) return;
+  const key = JSON.stringify(banner);
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.className = 'banner ' + banner.status.tone;
+  el.setAttribute('role', banner.status.tone === 'is-danger' ? 'alert' : 'status');
+  $('#banner-icon use').setAttribute('href', '#icon-' + banner.status.icon);
+  $('#banner-icon').classList.toggle('spin', banner.status.icon === 'loader-circle');
+  $('#banner-title').textContent = banner.title;
+  $('#banner-text').textContent = banner.text;
+  $('#banner-details').innerHTML = banner.details.filter(([, v]) => v).map(([k, v]) => item(k, v)).join('');
 }
 
-function setNotice(text) {
-  const el = $('#notice');
-  el.textContent = text;
-  el.hidden = !text;
+// Estados do agente (src/agent.js e src/index.js) e o que o painel mostra em cada um.
+function describeAgent(st) {
+  const estado = st.estado || 'ok';
+  if (estado === 'ok') return { label: 'Agente ativo', status: STATUS.success };
+  if (estado.startsWith('iniciando')) {
+    // src/agent.js start(): busca a configuração da arena na API e abre o buffer de cada câmera.
+    return {
+      label: 'Iniciando', status: STATUS.starting,
+      banner: {
+        status: STATUS.starting, title: 'Iniciando o agente',
+        text: 'O agente está buscando a configuração da arena no servidor e abrindo o buffer das câmeras. O botão só gera replays quando ele terminar.',
+        details: [],
+      },
+    };
+  }
+  if (estado.startsWith('aguardando a API')) {
+    return {
+      label: 'Aguardando a API', status: STATUS.waiting,
+      banner: {
+        status: STATUS.warning, title: 'O agente está sem acesso à API',
+        text: 'Não foi possível buscar a configuração da arena. O agente tenta de novo a cada 10 s e, até lá, o botão não gera replays.',
+        details: [['Situação', estado]],
+      },
+    };
+  }
+  if (estado.startsWith('erro:')) {
+    return {
+      label: 'Erro ao iniciar', status: STATUS.danger,
+      banner: {
+        status: STATUS.danger, title: 'O agente não conseguiu iniciar',
+        text: 'Ele tenta iniciar de novo a cada 60 s. O motivo está abaixo e também no agent.log.',
+        details: [['Motivo', estado.replace(/^erro:\s*/, '')]],
+      },
+    };
+  }
+  return {
+    label: 'Agente não está pronto', status: STATUS.warning,
+    banner: { status: STATUS.warning, title: 'O agente não está pronto', text: 'O agente informou um estado desconhecido.', details: [['Situação', estado]] },
+  };
+}
+
+function offlineBanner(e) {
+  return {
+    status: STATUS.danger, title: 'O painel perdeu a conexão com o agente',
+    text: 'O agente pode ter parado ou estar reiniciando. O painel tenta reconectar a cada 2 s.',
+    details: [['Erro', e.message ?? String(e)], ['Última resposta', lastOk ? fmt(lastOk) : 'nenhuma desde que a página abriu'], ['Endereço', location.origin]],
+  };
 }
 
 async function press(q) {
-  msgs[q] = 'Enviando…'; drawMsgs();
+  msgs[q] = { text: 'Enviando…' }; drawMsgs();
   try {
     const r = await fetch('/api/replay?quadra=' + encodeURIComponent(q), { method: 'POST' });
     const j = await r.json();
-    msgs[q] = r.ok ? `Replay criado às ${fmt(j.pressed_at)}` : (j.error?.message ?? `Erro ${r.status}`);
-  } catch (e) { msgs[q] = String(e); }
+    msgs[q] = r.ok
+      ? { text: `Replay criado às ${fmt(j.pressed_at)}`, tone: 'is-success' }
+      : { text: j.error?.message ?? `Erro ${r.status}`, tone: 'is-danger' };
+  } catch (e) { msgs[q] = { text: e.message ?? String(e), tone: 'is-danger' }; }
   drawMsgs(); refresh();
 }
 
 function drawMsgs() {
-  for (const card of $('#cams').children) card.querySelector('.message').textContent = msgs[card.dataset.quadra] ?? '';
+  for (const card of $('#cams').querySelectorAll('[data-quadra]')) {
+    const msg = msgs[card.dataset.quadra];
+    const el = card.querySelector('[data-field=message]');
+    el.textContent = msg?.text ?? '';
+    el.className = 'notice ' + (msg?.tone ?? '');
+    el.hidden = !msg;
+  }
 }
 
 function renderCameras(cameras) {
@@ -344,31 +495,29 @@ function renderCameras(cameras) {
   const key = JSON.stringify(cameras.map((c) => [c.quadra, c.name]));
   if (key !== camsKey) {
     camsKey = key;
-    root.innerHTML = cameras.map((c) => `
+    root.innerHTML = cameras.length ? cameras.map((c) => `
       <article class="card camera" data-quadra="${esc(c.quadra)}">
         <div class="camera-head"><h3>${esc(c.name)}</h3><span class="status"></span></div>
         <dl class="stats">
           <div><dt class="label">Buffer</dt><dd data-field="segments"></dd></div>
           <div><dt class="label">Reinícios</dt><dd data-field="restarts"></dd></div>
         </dl>
-        <p class="notice" data-field="error" hidden></p>
+        <p class="notice is-danger" data-field="error" hidden></p>
         <button class="button" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-clapperboard"/></svg>
           Gerar replay
         </button>
-        <p class="message" role="status"></p>
+        <p class="notice" data-field="message" role="status" hidden></p>
         <details class="details">
           <summary class="label">Detalhes técnicos</summary>
-          <dl>${item('ID da quadra', c.quadra)}${item('Fonte', c.source)}</dl>
+          <div class="details-body"><dl>${item('ID da quadra', c.quadra)}${item('Fonte', c.source)}</dl></div>
         </details>
-      </article>`).join('');
+      </article>`).join('') : '<p class="card empty">Nenhuma quadra ativa por enquanto.</p>';
   }
   cameras.forEach((c, i) => {
     const card = root.children[i];
     const ok = c.running && c.last_segment_age_seconds < 6;
-    const status = card.querySelector('.status');
-    status.textContent = ok ? 'Gravando' : 'Parada';
-    status.className = 'status ' + (ok ? 'is-success' : 'is-danger');
+    drawStatus(card.querySelector('.status'), ok ? 'Gravando' : 'Parada', ok ? STATUS.success : STATUS.danger);
     card.querySelector('[data-field=segments]').textContent = c.segments;
     card.querySelector('[data-field=restarts]').textContent = c.restarts;
     const error = card.querySelector('[data-field=error]');
@@ -378,32 +527,34 @@ function renderCameras(cameras) {
   drawMsgs();
 }
 
+const cell = (name, value) =>
+  `<div class="cell"${value ? '' : ' data-empty'}><span class="label cell-label">${name}</span><span class="cell-value">${esc(value || '–')}</span></div>`;
+
 // O vídeo fica num bucket privado: o painel mostra só os dados do replay, sem player.
+// Erro e alerta ficam dentro dos detalhes técnicos; o badge de status já resume a situação.
 function replayRow(r, open) {
-  const [label, tone] = REPLAY_STATUS[r.status] ?? [r.status, ''];
-  const meta = [
-    r.clip_start && item('Trecho', `${fmt(r.clip_start)} → ${fmt(r.clip_end)}`),
-    r.duration_s && item('Duração', `${num(r.duration_s)} s`),
-    r.size_bytes && item('Tamanho', `${num(r.size_bytes / 1048576)} MB`),
-  ].filter(Boolean).join('');
+  const [label, status] = REPLAY_STATUS[r.status] ?? [r.status, STATUS.warning];
+  const notice = r.error ? `<p class="notice ${r.status === 'erro' ? 'is-danger' : 'is-warning'}">${esc(r.error)}</p>` : '';
   return `
     <article class="replay">
-      <div class="replay-head">
-        <div class="replay-title">
-          <time class="replay-time">${fmt(r.pressed_at)}</time>
-          <h3>${esc(r.quadra_nome || r.quadra)}</h3>
-          <span class="label">${fmtDate(r.pressed_at)}</span>
+      <div class="replay-row">
+        <div class="replay-when"><time class="replay-time">${fmt(r.pressed_at)}</time><span class="label">${fmtDate(r.pressed_at)}</span></div>
+        <h3 class="replay-court">${esc(r.quadra_nome || r.quadra)}</h3>
+        <div class="replay-meta">
+          ${cell('Trecho', r.clip_start && `${fmt(r.clip_start)} → ${fmt(r.clip_end)}`)}
+          ${cell('Duração', r.duration_s && `${num(r.duration_s)} s`)}
+          ${cell('Tamanho', r.size_bytes && `${num(r.size_bytes / 1048576)} MB`)}
         </div>
-        <span class="status ${tone}">${esc(label)}</span>
+        <span class="status ${status.tone}">${statusContent(label, status)}</span>
       </div>
-      ${meta ? `<dl class="replay-meta">${meta}</dl>` : ''}
-      ${r.error ? `<p class="notice${r.status === 'erro' ? '' : ' is-warning'}">${esc(r.error)}</p>` : ''}
       <details class="details" data-id="${esc(r.id)}"${open.has(r.id) ? ' open' : ''}>
         <summary class="label">Detalhes técnicos</summary>
-        <dl>${item('ID local', r.id)}${r.id_replay ? item('ID no servidor', r.id_replay) : ''}${r.video_url ? item('URL do arquivo', r.video_url) : ''}</dl>
+        <div class="details-body">${notice}<dl>${item('ID local', r.id)}${r.id_replay ? item('ID no servidor', r.id_replay) : ''}${r.video_url ? item('URL do arquivo', r.video_url) : ''}</dl></div>
       </details>
     </article>`;
 }
+
+const REPLAYS_HEAD = '<div class="replays-head label" aria-hidden="true"><span>Horário</span><span>Quadra</span><span>Trecho</span><span>Duração</span><span>Tamanho</span><span>Status</span></div>';
 
 function renderReplays(replays) {
   const key = JSON.stringify(replays.map((r) => [r.id, r.status, r.id_replay, r.error]));
@@ -412,17 +563,26 @@ function renderReplays(replays) {
   const root = $('#replays');
   const open = new Set([...root.querySelectorAll('details[open]')].map((d) => d.dataset.id));
   root.innerHTML = replays.length
-    ? replays.map((r) => replayRow(r, open)).join('')
+    ? REPLAYS_HEAD + replays.map((r) => replayRow(r, open)).join('')
     : '<p class="empty">Nenhum replay ainda. Use “Gerar replay” numa quadra (o buffer leva cerca de 30 s para encher).</p>';
+}
+
+// Sem o nome, a arena ainda não foi carregada (o agente só o recebe da API ao iniciar).
+function drawArena(st) {
+  const el = $('#arena');
+  arenaKnown = Boolean(st.arena);
+  el.textContent = st.arena || (String(st.estado).startsWith('iniciando') ? 'Identificando a arena…' : 'Arena não identificada');
+  el.classList.toggle('is-placeholder', !st.arena);
 }
 
 async function refresh() {
   try {
     const [st, reps] = await Promise.all([fetch('/api/status').then((r) => r.json()), fetch('/api/replays').then((r) => r.json())]);
-    const ok = !st.estado || st.estado === 'ok';
-    setState(ok ? 'Agente ativo' : 'Agente não está pronto', ok ? 'is-success' : 'is-warning');
-    setNotice(ok ? '' : st.estado);
-    $('#arena').textContent = st.arena || '–';
+    lastOk = new Date();
+    const agent = describeAgent(st);
+    drawStatus($('#state'), agent.label, agent.status);
+    setBanner(agent.banner);
+    drawArena(st);
     $('#server').textContent = st.destino || '–';
     $('#window').textContent = st.clip_seconds != null ? `${st.clip_seconds} s` : '–';
     $('#disk').textContent = st.disco_livre_mb != null ? `${num(st.disco_livre_mb / 1024)} GB` : '–';
@@ -430,8 +590,9 @@ async function refresh() {
     renderCameras(st.cameras);
     renderReplays(reps);
   } catch (e) {
-    setState('Agente offline', 'is-danger');
-    setNotice(`Sem resposta do agente: ${e}`);
+    if (!arenaKnown) drawArena({});
+    drawStatus($('#state'), 'Agente offline', STATUS.danger);
+    setBanner(offlineBanner(e));
   }
 }
 
