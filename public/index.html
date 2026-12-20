@@ -259,8 +259,6 @@
   .camera-head h3 { flex: 1 1 0; min-width: min-content; }
   .camera-line { font-size: var(--text-sm); color: var(--muted-foreground); }
   .camera.is-attention .camera-line { color: var(--foreground); font-weight: 500; }
-  .stats { display: flex; gap: 2rem; }
-  .stats dd { font: 600 var(--text-3xl)/1.1 var(--font-display); font-variant-numeric: tabular-nums; margin-top: 0.25rem; }
   .camera-action { display: grid; gap: 0.5rem; margin-top: auto; }
   .hint { font-size: var(--text-sm); color: var(--muted-foreground); }
   .camera .details { margin-bottom: -0.5rem; }
@@ -900,10 +898,6 @@ const UI = {
         <article class="card camera" data-quadra="${esc(c.quadra)}">
           <div class="camera-head"><h3>${esc(c.name)}</h3><span class="status"></span></div>
           <p class="camera-line" data-field="line"></p>
-          <dl class="stats">
-            <div><dt class="label">Buffer</dt><dd data-field="segments"></dd></div>
-            <div><dt class="label">Reinícios</dt><dd data-field="restarts"></dd></div>
-          </dl>
           <p class="notice is-warning" data-field="error" hidden></p>
           <div class="camera-action">
             <button class="button" type="button" data-action="press"></button>
@@ -924,8 +918,6 @@ const UI = {
       card.style.setProperty('--tone', `var(--${{ 'is-success': 'success', 'is-warning': 'warning-strong', 'is-danger': 'danger', 'is-info': 'info' }[cam.status.tone] ?? 'muted-foreground'})`);
       card.classList.toggle('is-attention', cam.attention);
       card.querySelector('[data-field=line]').textContent = cam.line;
-      card.querySelector('[data-field=segments]').textContent = c.segments;
-      card.querySelector('[data-field=restarts]').textContent = c.restarts;
       const err = card.querySelector('[data-field=error]');
       // Só quando a gravação voltou sozinha: nos demais estados a frase do cartão já explica, e o erro cru fica nos detalhes.
       const recovered = Boolean(c.last_error) && c.running && cam.key !== 'parada' && cam.key !== 'erro';
