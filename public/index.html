@@ -126,7 +126,7 @@
 
   /* 3. Tons semânticos: badge, caixa, faixa e resumo usam o mesmo mecanismo.
      Fundo suave e texto/ícone na cor do status (--ink garante contraste ≥ 4,5:1). Nunca só cor: sempre ícone ou texto junto. */
-  .status, .notice, .banner, .summary, .demo-bar, .freshness, .replay-note {
+  .status, .notice, .banner, .demo-bar, .freshness, .replay-note {
     --tone: var(--muted-foreground);
     color: color-mix(in oklch, var(--tone) var(--ink-keep), var(--ink));
   }
@@ -234,14 +234,8 @@
   .hero h1 { font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; color: var(--brand-text); overflow-wrap: anywhere; }
   .hero h1.is-placeholder { color: var(--muted-foreground); }
   .badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .summary {
-    display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--radius-md);
-    background: color-mix(in oklab, var(--tone) 12%, var(--card)); font-size: var(--text-base); font-weight: 500;
-  }
-  .summary svg { width: 1.5rem; height: 1.5rem; }
   .freshness { display: inline-flex; align-items: center; gap: 0.5rem; font: 500 var(--text-xs)/1.4 var(--font-mono); }
   .freshness::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: currentColor; }
-  .freshness.is-success::before { animation: pulse 2s ease-in-out infinite; }
 
   /* Servidor e sistema */
   .facts { display: grid; }
@@ -336,7 +330,7 @@
   @media (prefers-reduced-motion: no-preference) { .logo:hover .logo-e { rotate: -360deg; } }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
-    .spin, .freshness.is-success::before { animation: pulse 1.6s ease-in-out infinite; }
+    .spin { animation: pulse 1.6s ease-in-out infinite; }
   }
 </style>
 </head>
@@ -412,7 +406,6 @@
         <span class="status is-large" id="link" role="status"></span>
       </div>
     </div>
-    <p class="summary" id="summary"></p>
     <p class="freshness" id="fresh" role="status"></p>
   </section>
 
@@ -680,7 +673,6 @@ const Derive = {
       return {
         key: 'offline', label: 'Agente offline', status: TONES.danger,
         link: { label: 'Conexão desconhecida', status: { ...TONES.muted, icon: 'wifi-off' } },
-        summary: { tone: TONES.warning, text: 'Não sabemos a situação atual: o painel está sem contato com o agente.' },
         hint: 'Sem comunicação com o agente. O botão volta quando a conexão for restabelecida.',
         banner: {
           status: TONES.danger, title: 'Agente offline',
@@ -692,7 +684,7 @@ const Derive = {
     }
     if (!s.status) {
       return { key: 'carregando', label: 'Conectando ao agente…', status: TONES.loading, link: { label: 'Aguardando dados', status: TONES.loading },
-        summary: { tone: TONES.loading, text: 'Carregando a situação do sistema…' }, hint: 'Aguarde o painel carregar.' };
+        hint: 'Aguarde o painel carregar.' };
     }
     if (estado === 'ok') {
       return { key: 'ok', label: 'Agente ativo', status: TONES.success, link: { label: 'Servidor conectado', status: TONES.success } };
@@ -701,7 +693,6 @@ const Derive = {
       return {
         key: 'iniciando', label: 'Iniciando', status: TONES.loading,
         link: { label: 'Conectando ao servidor', status: TONES.loading },
-        summary: { tone: TONES.loading, text: 'O sistema está sendo preparado. Ainda não é possível gerar replays.' },
         hint: 'Disponível quando o agente terminar de iniciar.',
         banner: {
           status: TONES.loading, title: 'Iniciando o agente',
@@ -715,7 +706,6 @@ const Derive = {
       return {
         key: 'api', label: 'Aguardando a API', status: TONES.waiting,
         link: { label: 'Servidor sem resposta', status: TONES.warning },
-        summary: { tone: TONES.warning, text: 'O sistema não está conseguindo falar com o servidor. Os replays estão indisponíveis por enquanto.' },
         hint: 'Disponível quando a conexão com o servidor for restabelecida.',
         banner: {
           status: TONES.warning, title: 'API indisponível',
@@ -729,7 +719,6 @@ const Derive = {
       return {
         key: 'erro', label: 'Erro ao iniciar', status: TONES.danger,
         link: { label: 'Sem acesso ao servidor', status: TONES.danger },
-        summary: { tone: TONES.danger, text: 'O sistema não está funcionando. Chame o suporte se o problema continuar.' },
         hint: 'Indisponível: o agente não conseguiu iniciar.',
         banner: {
           status: TONES.danger, title: 'Erro ao iniciar',
@@ -741,7 +730,7 @@ const Derive = {
     }
     return {
       key: 'desconhecido', label: 'Agente não está pronto', status: TONES.warning, link: { label: 'Situação desconhecida', status: TONES.muted },
-      summary: { tone: TONES.warning, text: 'O agente informou uma situação que o painel não conhece.' }, hint: 'Indisponível no momento.',
+      hint: 'Indisponível no momento.',
       banner: { status: TONES.warning, title: 'O agente não está pronto', text: 'O agente informou uma situação que o painel não conhece.', details: [['Situação informada', estado]] },
     };
   },
@@ -812,15 +801,6 @@ const Derive = {
     return { label, status, note, attempts: attempts ? Number(attempts[1]) : 0 };
   },
 
-  summary(agent, cams) {
-    if (agent.summary) return agent.summary;
-    if (!cams.length) return { tone: TONES.loading, text: 'Nenhuma quadra ativa por enquanto.' };
-    const bad = cams.filter((c) => c.cam.attention);
-    if (!bad.length) return { tone: TONES.success, text: cams.length === 1 ? 'Tudo certo: a quadra está gravando normalmente.' : `Tudo certo: as ${cams.length} quadras estão gravando normalmente.` };
-    const worst = bad.some((c) => c.cam.status.tone === 'is-danger') ? TONES.danger : TONES.warning;
-    return { tone: worst, text: `${plural(bad.length, 'quadra precisa', 'quadras precisam')} de atenção: ${bad.map((c) => c.raw.name).join(', ')}.` };
-  },
-
   disk(st) {
     if (st.disco_livre_mb == null) return null;
     const freeGb = st.disco_livre_mb / 1024;
@@ -866,21 +846,13 @@ const UI = {
     $('#banner-details').innerHTML = rows.map(([k, v]) => item(k, v)).join('');
   },
 
-  hero(s, agent, cams) {
+  hero(s, agent) {
     const el = $('#arena');
     const name = s.status?.arena ?? s.lastArena;
     el.textContent = name || (agent.key === 'iniciando' || agent.key === 'carregando' ? 'Identificando a arena…' : 'Arena não identificada');
     el.classList.toggle('is-placeholder', !name);
     this.status($('#state'), agent.label, agent.status, true);
     this.status($('#link'), agent.link.label, agent.link.status, true);
-    const sum = Derive.summary(agent, cams);
-    const box = $('#summary');
-    const key = sum.tone.icon + sum.text;
-    if (box.dataset.key !== key) {
-      box.dataset.key = key;
-      box.className = `summary ${sum.tone.tone}`;
-      box.innerHTML = icon(sum.tone.icon, sum.tone.spin ? 'spin' : '') + `<span>${esc(sum.text)}</span>`;
-    }
   },
 
   fresh(s, stale) {
@@ -1075,8 +1047,8 @@ const UI = {
   render(s) {
     const stale = Store.isStale();
     const agent = Derive.agent(s);
-    const cams = this.cameras(s, agent, stale || Boolean(s.error));
-    this.hero(s, agent, cams);
+    this.cameras(s, agent, stale || Boolean(s.error));
+    this.hero(s, agent);
     this.banner(agent.banner);
     this.fresh(s, stale);
     this.system(s.status);
