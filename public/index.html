@@ -564,7 +564,7 @@ function createDemoSource(scenario) {
       status: {
         ...base, disco_livre_mb: 3.4 * 1024,
         cameras: [
-          cam('1', 'Quadra 1'),
+          cam('1', 'Quadra 1', { restarts: 1, last_error: 'ffmpeg encerrou com código 3221225477' }),
           cam('2', 'Quadra 2', { running: false, segments: 18, last_segment_age_seconds: 312, restarts: 2 }),
           cam('3', 'Quadra 3', { segments: 0, last_segment_age_seconds: 9999, iniciado_em: iso(8) }),
           cam('4', 'Quadra 4', { running: false, segments: 0, last_segment_age_seconds: 9999, restarts: 9,
@@ -801,6 +801,13 @@ const Derive = {
     return { label, status, note, attempts: attempts ? Number(attempts[1]) : 0 };
   },
 
+  // Códigos de saída do ffmpeg no Windows que o operador/técnico costuma ver.
+  exitCode(text) {
+    const known = { 3221225477: 'violação de acesso (0xC0000005): o ffmpeg travou internamente; não é problema da câmera nem da rede', 4294967294: 'arquivo ou fonte não encontrado (-2)' };
+    const m = /\b(\d{7,10})\b/.exec(text);
+    return m ? known[m[1]] : undefined;
+  },
+
   disk(st) {
     if (st.disco_livre_mb == null) return null;
     const freeGb = st.disco_livre_mb / 1024;
@@ -897,7 +904,7 @@ const UI = {
             <div><dt class="label">Buffer</dt><dd data-field="segments"></dd></div>
             <div><dt class="label">Reinícios</dt><dd data-field="restarts"></dd></div>
           </dl>
-          <p class="notice is-danger" data-field="error" hidden></p>
+          <p class="notice is-warning" data-field="error" hidden></p>
           <div class="camera-action">
             <button class="button" type="button" data-action="press"></button>
             <p class="hint" data-field="hint" hidden></p>
@@ -920,8 +927,10 @@ const UI = {
       card.querySelector('[data-field=segments]').textContent = c.segments;
       card.querySelector('[data-field=restarts]').textContent = c.restarts;
       const err = card.querySelector('[data-field=error]');
-      err.textContent = c.last_error ? `Último erro: ${c.last_error}` : '';
-      err.hidden = !c.last_error;
+      // Só quando a gravação voltou sozinha: nos demais estados a frase do cartão já explica, e o erro cru fica nos detalhes.
+      const recovered = Boolean(c.last_error) && c.running && cam.key !== 'parada' && cam.key !== 'erro';
+      err.textContent = recovered ? 'A gravação reiniciou sozinha e continua funcionando. O motivo está nos detalhes técnicos.' : '';
+      err.hidden = !recovered;
       const btn = Derive.button(c, cam, agent, { busy: this.busy[c.quadra], stale });
       const button = card.querySelector('[data-action=press]');
       const bkey = JSON.stringify(btn);
@@ -947,6 +956,7 @@ const UI = {
         ['Última gravação recebida', age < 9999 ? `há ${num(age)} s (${fmtTime(s.status.agora ?? s.lastOk)})` : 'nenhuma ainda'],
         ['Buffer', `${c.segments} trechos`], ['Reinícios', String(c.restarts)],
         c.last_error ? ['Último erro técnico', c.last_error] : null,
+        c.last_error && Derive.exitCode(c.last_error) ? ['Significado do código', Derive.exitCode(c.last_error)] : null,
       ].filter(Boolean);
       const dl = card.querySelector('[data-field=details]');
       const html = details.map(([k, v]) => item(k, v)).join('');
