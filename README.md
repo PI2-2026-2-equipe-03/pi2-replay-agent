@@ -43,7 +43,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
 | `src/ffmpeg.js` | Execução do `ffmpeg` para tarefas curtas (recorte, miniatura, validação de imagens) |
 | `src/config.js` · `src/log.js` · `src/util.js` | Configuração (e versão, lida do `package.json`), log e utilitários |
-| `public/index.html` | Painel local (http://localhost:8080) |
+| `public/index.html` | Painel local (http://localhost:8080), arquivo único; `?demo=` abre com dados simulados |
 | `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`) e prévia visual do replay (`npm run preview:watermark`) |
 | `windows/` | Instalação como tarefa agendada do Windows, atualização automática (`update.ps1`) e `common.ps1`, com o que esses scripts compartilham |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |

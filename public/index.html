@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#103A9E">
-<title>Repeteco · Painel do Agente de Replay</title>
+<title>Repeteco · Painel do Agente</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 380'%3E%3Crect width='380' height='380' rx='104' fill='%23103A9E'/%3E%3Cg transform='translate(190 181.3) scale(1.45)'%3E%3Cpath d='M-87.5 0H87.5A87.5 87.5 0 1 0 41.08 77.26' fill='none' stroke='%23F2C111' stroke-width='26'/%3E%3Cpolygon points='55.23,112.54 83.58,54.66 19.74,45.79' fill='%23F2C111' stroke='%23F2C111' stroke-width='7' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <script>
   // Aplica o tema antes da primeira pintura, para não piscar. Padrão claro, como no frontend.
@@ -13,7 +13,13 @@
   } catch { /* armazenamento bloqueado: fica no tema claro */ }
 </script>
 <style>
-  /* Tokens copiados do frontend (pi2-frontend/src/style.css). Ao mudar lá, atualize aqui. */
+  /* ==========================================================================
+     Painel do Agente · Repeteco
+     1. Tokens (copiados do frontend, pi2-frontend/src/style.css; ao mudar lá, atualize aqui)
+     2. Base  3. Tons semânticos  4. Componentes  5. Seções  6. Responsivo
+     ========================================================================== */
+
+  /* 1. Tokens */
   :root {
     color-scheme: light;
     --background: oklch(0.97 0.008 240);
@@ -34,7 +40,6 @@
     --brand-blue: #103a9e;
     --brand-text: #103a9e;
     --brand-yellow: #f2c111;
-    --shadow-xs: 0 1px 2px oklch(0.24 0.03 260 / 0.06);
     --shadow-sm: 0 1px 3px oklch(0.24 0.03 260 / 0.08), 0 1px 2px oklch(0.24 0.03 260 / 0.04);
     --ink: black;
     --ink-keep: 84%;
@@ -45,6 +50,7 @@
     --text-xs: 0.75rem;
     --text-sm: 0.875rem;
     --text-base: 1rem;
+    --text-lg: 1.125rem;
     --text-xl: 1.375rem;
     --text-2xl: 1.75rem;
     --text-3xl: 2.125rem;
@@ -73,44 +79,42 @@
     --brand-blue: #1e4bb8;
     --brand-text: oklch(0.7 0.12 260);
     --ink: white;
-    --ink-keep: 84%;
-    --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.35);
     --shadow-sm: 0 1px 3px oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.25);
   }
 
+  /* 2. Base */
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    background: var(--background);
-    color: var(--foreground);
-    font: 400 var(--text-base)/1.5 var(--font-sans);
-    -webkit-font-smoothing: antialiased;
+    margin: 0; background: var(--background); color: var(--foreground);
+    font: 400 var(--text-base)/1.5 var(--font-sans); -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3, p, dl, dd { margin: 0; }
   svg { flex-shrink: 0; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { rotate: 360deg; } }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  :focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 70%, transparent); outline-offset: 2px; }
+
+  .label {
+    font: 500 var(--text-2xs)/1.3 var(--font-mono);
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground);
+  }
+  .mono { font-family: var(--font-mono); }
 
   /* Cabeçalho */
-  .header {
-    position: sticky; top: 0; z-index: 50;
-    background: var(--brand-blue); color: #fff;
-    box-shadow: var(--shadow-sm);
-  }
+  .header { position: sticky; top: 0; z-index: 50; background: var(--brand-blue); color: #fff; box-shadow: var(--shadow-sm); }
   .header-inner, main { max-width: 75rem; margin: 0 auto; padding-inline: 1rem; }
-  .header-inner { min-height: 4rem; display: flex; align-items: center; gap: 0.75rem; }
+  .header-inner { min-height: 3.5rem; display: flex; align-items: center; gap: 0.75rem; }
   .logo { display: inline-flex; font-size: var(--text-xl); }
   .logo svg { height: 1.15em; width: auto; overflow: visible; }
   .logo-e { transform-origin: 132px 190px; transition: rotate 700ms cubic-bezier(0.65, 0, 0.35, 1); }
-  .header-label {
-    display: none;
-    padding-left: 0.75rem; border-left: 1px solid rgb(255 255 255 / 0.25);
-    font-size: var(--text-sm); font-weight: 500;
-  }
+  .header-label { padding-left: 0.75rem; border-left: 1px solid rgb(255 255 255 / 0.25); font-size: var(--text-sm); font-weight: 500; }
   .spacer { flex: 1; }
   .icon-button {
-    width: var(--touch); height: var(--touch);
-    display: grid; place-items: center;
-    border: 0; border-radius: 9999px; background: transparent; color: inherit; cursor: pointer;
-    transition: background-color 150ms;
+    width: var(--touch); height: var(--touch); display: grid; place-items: center;
+    border: 0; border-radius: 9999px; background: transparent; color: inherit; cursor: pointer; transition: background-color 150ms;
   }
   .icon-button:hover { background: rgb(255 255 255 / 0.1); }
   .icon-button:focus-visible { outline: 3px solid rgb(255 255 255 / 0.6); outline-offset: 0; }
@@ -118,12 +122,11 @@
   .icon-sun, .dark .icon-moon { display: none; }
   .dark .icon-sun { display: block; }
 
-  main { padding-block: 1.5rem 3rem; display: grid; gap: 2rem; }
+  main { padding-block: 1.25rem 3rem; display: grid; gap: 1.5rem; }
 
-  /* Componentes com tom (badge, caixa e faixa): fundo suave e texto/ícone na cor do status, 100% opacos.
-     O tom vem de .is-success / .is-warning / .is-danger; sem classe, fica neutro. O texto usa o mesmo
-     tom ajustado por --ink, para passar de 4,5:1. Sempre ícone ou texto junto, nunca só cor. */
-  .status, .notice, .banner {
+  /* 3. Tons semânticos: badge, caixa, faixa e resumo usam o mesmo mecanismo.
+     Fundo suave e texto/ícone na cor do status (--ink garante contraste ≥ 4,5:1). Nunca só cor: sempre ícone ou texto junto. */
+  .status, .notice, .banner, .summary, .demo-bar, .freshness, .replay-note {
     --tone: var(--muted-foreground);
     color: color-mix(in oklch, var(--tone) var(--ink-keep), var(--ink));
   }
@@ -132,174 +135,213 @@
   .is-danger { --tone: var(--danger); }
   .is-info { --tone: var(--info); }
 
+  /* 4. Componentes */
   .status {
     display: inline-flex; align-items: center; gap: 0.5rem; width: fit-content;
-    padding: 0.125rem 0.625rem;
-    border-radius: var(--radius-md);
+    padding: 0.125rem 0.625rem; border-radius: var(--radius-md);
     background: color-mix(in oklch, var(--tone) 12%, transparent);
     font-size: var(--text-sm); font-weight: 600; white-space: nowrap;
   }
   .status svg { width: 1rem; height: 1rem; }
-  .spin { animation: spin 1s linear infinite; }
-  @keyframes spin { to { rotate: 360deg; } }
-  @keyframes pulse { 50% { opacity: 0.4; } }
-
-  .label {
-    font: 500 var(--text-2xs)/1.3 var(--font-mono);
-    letter-spacing: 0.12em; text-transform: uppercase;
-    color: var(--muted-foreground);
-  }
-
-  /* Arena + dados do agente */
-  .overview { display: grid; gap: 1.25rem; }
-  .overview-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-  .overview h1 { font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; color: var(--brand-text); }
-  .overview h1.is-placeholder { color: var(--muted-foreground); }
-  .facts { display: grid; border-block: 1px solid var(--border); }
-  .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; min-width: 0; }
-  .fact + .fact { border-top: 1px solid var(--border); }
-  .fact dd {
-    font: 600 var(--text-xl)/1.2 var(--font-display);
-    font-variant-numeric: tabular-nums; text-align: right; min-width: 0;
-  }
-  .fact dd.is-text { font: 500 var(--text-sm)/1.4 var(--font-mono); overflow-wrap: anywhere; }
-
-  /* Seções e cards */
-  .section { display: grid; gap: 1rem; }
-  .section h2 { font-size: var(--text-xl); font-weight: 600; line-height: 1.25; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
-  .card {
-    background: var(--card);
-    border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-sm);
-    padding: 1rem;
-    min-width: 0;
-  }
-  .dark .card { border-color: var(--border); }
-  .camera { display: flex; flex-direction: column; gap: 1rem; }
-  /* Linha com quebra: o status fica ao lado do nome e só desce quando não couber, com 0,5rem no mínimo entre eles. */
-  .camera-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .camera h3, .replay h3 { font-size: var(--text-base); font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
-  /* Nome medido pela maior palavra (não pelo texto todo): quebra em linhas ao lado do status, que só desce quando nem ela cabe. */
-  .camera-head h3 { flex: 1 1 0; min-width: min-content; }
-  .stats { display: flex; gap: 2rem; }
-  .stats dd { font: 600 var(--text-3xl)/1.1 var(--font-display); font-variant-numeric: tabular-nums; margin-top: 0.25rem; }
+  .status.is-large { padding: 0.375rem 0.875rem; font-size: var(--text-base); }
+  .status.is-large svg { width: 1.25rem; height: 1.25rem; }
 
   .notice {
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem; border-radius: var(--radius-md);
     border: 1px solid color-mix(in oklch, var(--tone) 35%, transparent);
-    border-radius: var(--radius-md);
     background: color-mix(in oklch, var(--tone) 10%, transparent);
     font-size: var(--text-sm); font-weight: 500; overflow-wrap: anywhere;
   }
+  .notice small { display: block; margin-top: 0.25rem; font: 400 var(--text-xs)/1.4 var(--font-mono); opacity: 0.9; }
 
-  /* Faixa de estado do agente: primeira coisa do conteúdo, com o mesmo padding da página e cantos
-     arredondados como os badges. Sem borda. */
-  .banner {
-    display: flex; align-items: flex-start; gap: 1rem;
-    padding: 1rem 1.25rem;
-    border-radius: var(--radius-md);
-    /* oklab: em oklch o matiz do vermelho misturado a um fundo azulado interpola pelo azul */
-    background: color-mix(in oklab, var(--tone) 14%, var(--background));
+  .card {
+    background: var(--card); border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+    border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); padding: 1rem; min-width: 0;
   }
-  .banner > svg { width: 2rem; height: 2rem; }
-  .banner-body { min-width: 0; display: grid; gap: 0.25rem; }
-  .banner h2 { font-size: var(--text-xl); font-weight: 700; line-height: 1.25; }
-  .banner p { font-size: var(--text-sm); font-weight: 500; }
-  .banner-details { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; margin-top: 0.75rem; }
-  .banner-details:empty { display: none; }
-  .banner .label { color: inherit; }
-  .banner dd { margin-top: 0.125rem; font: 500 var(--text-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; }
-  [hidden] { display: none !important; }
+  .dark .card { border-color: var(--border); }
 
   .button {
-    min-height: var(--touch); width: 100%; margin-top: auto;
+    min-height: var(--touch); width: 100%;
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    border: 0; border-radius: var(--radius-md);
+    border: 1px solid transparent; border-radius: var(--radius-md);
     background: var(--primary); color: var(--primary-foreground);
-    font: 500 var(--text-sm)/1.4 var(--font-sans); cursor: pointer;
-    transition: background-color 150ms, transform 150ms;
+    font: 500 var(--text-sm)/1.4 var(--font-sans); cursor: pointer; transition: background-color 150ms, transform 150ms;
   }
-  .button:hover { background: color-mix(in oklch, var(--primary) 90%, transparent); }
-  .button:active { transform: scale(0.98); }
-  .button:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 70%, transparent); outline-offset: 2px; }
-  .button svg { width: 1rem; height: 1rem; }
+  .button:hover:not(:disabled) { background: color-mix(in oklch, var(--primary) 90%, transparent); }
+  .button:active:not(:disabled) { transform: scale(0.98); }
+  .button:disabled { background: var(--muted); color: var(--muted-foreground); border-color: var(--border); cursor: not-allowed; }
+  .button svg { width: 1.125rem; height: 1.125rem; }
+  .button.is-quiet { width: auto; padding-inline: 1rem; background: var(--card); color: var(--foreground); border-color: var(--border); }
+  .button.is-quiet:hover:not(:disabled) { background: var(--accent); }
+  .button.is-quiet:disabled { color: var(--muted-foreground); }
 
-  /* Detalhes técnicos: recolhidos, último nível da hierarquia */
+  .select {
+    min-height: var(--touch); width: 100%; padding: 0 0.75rem;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    background: var(--card); color: var(--foreground); font: 500 var(--text-sm)/1.4 var(--font-sans);
+  }
+
+  /* Detalhes técnicos: sempre recolhidos, último nível da hierarquia */
   .details { border-top: 1px solid var(--border); }
   .details summary {
     min-height: var(--touch); display: flex; align-items: center; justify-content: space-between;
     border-radius: var(--radius-md); cursor: pointer; list-style: none;
   }
   .details summary::-webkit-details-marker { display: none; }
-  .details summary::after { content: '+'; font: 500 var(--text-base)/1 var(--font-mono); color: var(--muted-foreground); }
-  .details[open] summary::after { content: '−'; }
-  .details-body { display: grid; gap: 0.75rem; padding-bottom: 0.25rem; }
+  .details summary svg { width: 1rem; height: 1rem; color: var(--muted-foreground); transition: rotate 150ms; }
+  .details[open] summary svg { rotate: 180deg; }
+  .details-body { display: grid; gap: 0.75rem; padding-bottom: 0.5rem; }
   .details dl { display: grid; gap: 0.75rem; }
-  .details dd {
-    margin-top: 0.125rem;
-    font: 400 var(--text-xs)/1.5 var(--font-mono);
-    overflow-wrap: anywhere; user-select: all;
-  }
-  .details:not([open]) { margin-bottom: -0.75rem; }
+  .details dd { margin-top: 0.125rem; font: 400 var(--text-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; user-select: all; }
 
-  /* Log de replays: uma linha por replay (em colunas no desktop), sem player. Erros e alertas ficam nos detalhes. */
-  .replays { padding: 0; }
+  /* Faixa de aviso no início da página: só existe quando há algo a dizer */
+  .banner {
+    display: flex; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--tone) 14%, var(--background)); /* oklab: em oklch o vermelho interpola pelo azul */
+  }
+  .banner > svg { width: 2rem; height: 2rem; }
+  .banner-body { min-width: 0; flex: 1; display: grid; gap: 0.25rem; }
+  .banner h2 { font-size: var(--text-xl); font-weight: 700; line-height: 1.25; }
+  .banner p { font-size: var(--text-sm); font-weight: 500; }
+  .banner-tech { margin-top: 0.5rem; }
+  .banner-tech summary { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 32px; cursor: pointer; list-style: none; font: 600 var(--text-xs)/1.4 var(--font-sans); border-radius: var(--radius-md); }
+  .banner-tech summary::-webkit-details-marker { display: none; }
+  .banner-tech summary svg { width: 0.875rem; height: 0.875rem; transition: rotate 150ms; }
+  .banner-tech[open] summary svg { rotate: 180deg; }
+  .banner-tech dl { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; margin-top: 0.5rem; }
+  .banner .label { color: inherit; }
+  .banner dd { margin-top: 0.125rem; font: 500 var(--text-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; user-select: all; }
+
+  .demo-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+    padding: 0.5rem 1rem; font-size: var(--text-sm); font-weight: 500;
+    background: color-mix(in oklab, var(--tone) 18%, var(--background));
+  }
+  .demo-bar svg { width: 1.125rem; height: 1.125rem; }
+  .demo-bar label { display: flex; align-items: center; gap: 0.5rem; }
+  .demo-bar .select { min-height: 36px; width: auto; }
+  .demo-bar-inner { max-width: 75rem; margin: 0 auto; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+
+  /* 5. Seções */
+  .section { display: grid; gap: 1rem; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+  .section h2 { font-size: var(--text-xl); font-weight: 600; line-height: 1.25; }
+  .section-hint { font-size: var(--text-sm); color: var(--muted-foreground); }
+
+  /* Arena e estado geral */
+  .hero { display: grid; gap: 1.25rem; padding: 1.25rem; }
+  .hero-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .hero h1 { font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; color: var(--brand-text); overflow-wrap: anywhere; }
+  .hero h1.is-placeholder { color: var(--muted-foreground); }
+  .badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .summary {
+    display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--tone) 12%, var(--card)); font-size: var(--text-base); font-weight: 500;
+  }
+  .summary svg { width: 1.5rem; height: 1.5rem; }
+  .freshness { display: inline-flex; align-items: center; gap: 0.5rem; font: 500 var(--text-xs)/1.4 var(--font-mono); }
+  .freshness::before { content: ''; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: currentColor; }
+  .freshness.is-success::before { animation: pulse 2s ease-in-out infinite; }
+
+  /* Servidor e sistema */
+  .facts { display: grid; }
+  .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; min-width: 0; }
+  .fact + .fact { border-top: 1px solid var(--border); }
+  .fact:first-child { padding-top: 0; } .fact:last-child { padding-bottom: 0; }
+  .fact dd { font: 600 var(--text-xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; }
+  .fact dd.is-text { font: 500 var(--text-sm)/1.4 var(--font-mono); overflow-wrap: anywhere; }
+  .fact small { display: block; font: 400 var(--text-xs)/1.4 var(--font-sans); color: var(--muted-foreground); margin-top: 0.25rem; }
+  .fact .notice { display: block; margin-top: 0.5rem; font: 500 var(--text-xs)/1.4 var(--font-sans); text-align: left; }
+  .meter { display: block; height: 0.5rem; margin-top: 0.5rem; border-radius: 9999px; background: var(--accent); overflow: hidden; }
+  .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--success)); }
+
+  /* Quadras */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 1rem; }
+  .camera { display: flex; flex-direction: column; gap: 0.875rem; border-top: 4px solid var(--tone); --tone: var(--muted-foreground); }
+  .camera.is-attention { background: color-mix(in oklab, var(--tone) 5%, var(--card)); }
+  /* O status fica ao lado do nome e só desce quando não couber, com 0,5rem no mínimo entre eles. */
+  .camera-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .camera h3, .replay h3 { font-size: var(--text-lg); font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+  .camera-head h3 { flex: 1 1 0; min-width: min-content; }
+  .camera-line { font-size: var(--text-sm); color: var(--muted-foreground); }
+  .camera.is-attention .camera-line { color: var(--foreground); font-weight: 500; }
+  .stats { display: flex; gap: 2rem; }
+  .stats dd { font: 600 var(--text-3xl)/1.1 var(--font-display); font-variant-numeric: tabular-nums; margin-top: 0.25rem; }
+  .camera-action { display: grid; gap: 0.5rem; margin-top: auto; }
+  .hint { font-size: var(--text-sm); color: var(--muted-foreground); }
+  .camera .details { margin-bottom: -0.5rem; }
+  .empty { padding: 2rem 1rem; text-align: center; font-size: var(--text-sm); color: var(--muted-foreground); }
+  .empty .button { margin: 0.75rem auto 0; }
+
+  /* Replays */
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+  .toolbar .field { display: grid; gap: 0.25rem; min-width: 0; }
+  .toolbar .button { grid-column: 1 / -1; }
+  .replays-list { display: grid; gap: 0.75rem; }
   .replays-head { display: none; }
   .replay { padding: 1rem; }
-  .replay + .replay { border-top: 1px solid var(--border); }
   .replay .details { margin-top: 0.75rem; }
   .replay-row {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1rem;
-    grid-template-areas: "when status" "court court" "meta meta";
+    grid-template-areas: "when status" "court court" "meta meta" "note note";
   }
   .replay-when { grid-area: when; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; }
   .replay-time { font: 600 var(--text-xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
   .replay-court { grid-area: court; }
   .replay-row > .status { grid-area: status; }
   .replay-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
+  .replay-note { grid-area: note; font-size: var(--text-sm); font-weight: 500; display: flex; gap: 0.5rem; align-items: flex-start; }
+  .replay-note svg { width: 1rem; height: 1rem; margin-top: 0.2rem; }
   .cell { min-width: 0; }
   .cell[data-empty] { display: none; }
   .cell-label { display: block; }
   .cell-value { display: block; margin-top: 0.125rem; font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
-  .empty { padding: 2rem 1rem; text-align: center; font-size: var(--text-sm); color: var(--muted-foreground); }
+  .more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
 
+  /* Dados desatualizados: o conteúdo continua visível, mas não finge ser atual */
+  .dim { transition: opacity 200ms; }
+  main[data-stale] .dim { opacity: 0.6; }
+
+  /* 6. Responsivo */
   @media (min-width: 40rem) {
-    .header-label { display: inline; }
     .facts { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
-    .fact { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 0.375rem; padding-inline: 1rem; }
+    .fact { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 0.375rem; padding-block: 0; padding-inline: 1rem; }
     .fact:first-child { padding-left: 0; }
     .fact + .fact { border-top: 0; border-left: 1px solid var(--border); }
     .fact dd { text-align: left; }
+    .toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+    .toolbar .button { grid-column: auto; }
   }
   @media (min-width: 48rem) {
     .header-inner, main { padding-inline: 2rem; }
-    main { padding-block-start: 2rem; }
+    main { padding-block-start: 1.75rem; }
+    .hero { padding: 1.5rem; }
+    .hero h1 { font-size: var(--text-3xl); }
   }
   @media (min-width: 64rem) {
+    .replays-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .replays-list { gap: 0; }
+    .replays-list .replay { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+    .replays-list .replay + .replay { border-top: 1px solid var(--border); }
     .replays-head, .replay-row { grid-template-columns: 8rem minmax(7rem, 1fr) 11rem 6rem 6rem 11rem; gap: 0 1rem; }
     .replays-head { display: grid; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
     .replay-row { grid-template-areas: none; }
     .replay-when, .replay-court, .replay-row > .status { grid-area: auto; }
     .replay-meta { display: contents; }
+    .replay-note { grid-area: auto; grid-column: 1 / -1; margin-top: 0.5rem; }
     .cell[data-empty] { display: block; }
     .cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
-  @media (min-width: 48rem) and (pointer: fine) {
-    :root { --touch: 36px; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .logo:hover .logo-e { rotate: -360deg; }
-  }
+  @media (min-width: 48rem) and (pointer: fine) { :root { --touch: 38px; } }
+  @media (prefers-reduced-motion: no-preference) { .logo:hover .logo-e { rotate: -360deg; } }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
-    .spin { animation: pulse 1.6s ease-in-out infinite; }
+    .spin, .freshness.is-success::before { animation: pulse 1.6s ease-in-out infinite; }
   }
 </style>
 </head>
 <body>
-<!-- Ícones dos status, do Lucide (ISC), os mesmos do lucide-react usado no frontend. -->
+<!-- Ícones do Lucide (ISC), os mesmos do lucide-react usado no frontend. -->
 <svg hidden>
   <defs fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <symbol id="icon-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
@@ -308,6 +350,13 @@
     <symbol id="icon-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
     <symbol id="icon-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m6.18 5.276 3.1 3.899"/></symbol>
     <symbol id="icon-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+    <symbol id="icon-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="icon-circle-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/></symbol>
+    <symbol id="icon-video-off" viewBox="0 0 24 24"><path d="M10.66 5H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 6.87v10.26a.5.5 0 0 1-.752.432L16 14.5"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="icon-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="icon-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></symbol>
   </defs>
 </svg>
 <header class="header">
@@ -331,289 +380,790 @@
     </button>
   </div>
 </header>
-<main>
-  <section class="banner is-danger" id="banner" role="alert" hidden>
+<div class="demo-bar is-warning" id="demo-bar" hidden>
+  <div class="demo-bar-inner">
+    <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-info"/></svg>
+    <strong>Dados simulados.</strong> Nada nesta tela é real.
+    <label>Cenário <select class="select" id="demo-scenario"></select></label>
+  </div>
+</div>
+<main id="app">
+  <section class="banner is-danger" id="banner" hidden>
     <svg id="banner-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-octagon-alert"/></svg>
     <div class="banner-body">
       <h2 id="banner-title"></h2>
       <p id="banner-text"></p>
-      <dl class="banner-details" id="banner-details"></dl>
+      <p id="banner-extra"></p>
+      <details class="banner-tech" id="banner-tech">
+        <summary>Detalhes técnicos<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg></summary>
+        <dl id="banner-details"></dl>
+      </details>
     </div>
   </section>
-  <section class="overview">
-    <div class="overview-head">
+
+  <section class="card hero" aria-labelledby="arena">
+    <div class="hero-top">
       <div>
         <p class="label">Arena</p>
         <h1 id="arena" class="is-placeholder">Identificando a arena…</h1>
       </div>
-      <span class="status" id="state" role="status"><svg class="spin" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-loader-circle"/></svg>Carregando…</span>
+      <div class="badges">
+        <span class="status is-large" id="state" role="status"></span>
+        <span class="status is-large" id="link" role="status"></span>
+      </div>
     </div>
-    <dl class="facts">
+    <p class="summary" id="summary"></p>
+    <p class="freshness" id="fresh" role="status"></p>
+  </section>
+
+  <section class="section" aria-labelledby="server-title">
+    <h2 id="server-title" class="sr-only">Servidor e sistema</h2>
+    <dl class="card facts dim">
       <div class="fact"><dt class="label">Servidor</dt><dd class="is-text" id="server">–</dd></div>
       <div class="fact"><dt class="label">Duração do replay</dt><dd id="window">–</dd></div>
-      <div class="fact"><dt class="label">Disco livre</dt><dd id="disk">–</dd></div>
+      <div class="fact"><dt class="label">Espaço livre</dt><dd id="disk">–</dd></div>
       <div class="fact"><dt class="label">Versão</dt><dd id="version">–</dd></div>
     </dl>
   </section>
-  <section class="section">
-    <h2>Quadras</h2>
-    <div class="grid" id="cams"></div>
+
+  <section class="section" aria-labelledby="cams-title">
+    <div class="section-head">
+      <h2 id="cams-title">Quadras</h2>
+      <p class="section-hint" id="cams-hint"></p>
+    </div>
+    <div class="grid dim" id="cams"></div>
   </section>
-  <section class="section">
-    <h2>Replays gerados</h2>
-    <div class="card replays" id="replays"><p class="empty">Carregando…</p></div>
+
+  <section class="section" aria-labelledby="replays-title">
+    <div class="section-head">
+      <h2 id="replays-title">Replays gerados</h2>
+      <p class="section-hint" id="replays-count" role="status"></p>
+    </div>
+    <form class="toolbar" id="filters" aria-label="Filtros dos replays">
+      <label class="field"><span class="label">Quadra</span><select class="select" id="f-court"></select></label>
+      <label class="field"><span class="label">Situação</span><select class="select" id="f-status"></select></label>
+      <label class="field"><span class="label">Período</span><select class="select" id="f-period"></select></label>
+      <button class="button is-quiet" type="button" id="refresh">
+        <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-refresh-cw"/></svg>
+        Atualizar
+      </button>
+    </form>
+    <div class="replays-wrap dim" id="replays"></div>
+    <div class="more" id="more" hidden></div>
   </section>
 </main>
 <script>
-const $ = (s) => document.querySelector(s);
+'use strict';
+/* ==========================================================================
+   Painel do Agente · Repeteco
+   Camadas (de baixo para cima), cada uma só conhece a de baixo:
+     1. Config      parâmetros e pontos de integração pendentes
+     2. Util        formatação e HTML seguro
+     3. AgentApi    ÚNICO ponto que fala com o agente local (fetch). A API central do Repeteco
+                    é acessada pelo próprio agente; o painel só vê o resultado em /api/status.
+     4. DemoSource  dados simulados com a mesma interface do AgentApi (?demo=cenario)
+     5. Store       estado, polling, reconexão e controle de dados desatualizados
+     6. Derive      regras puras: dado bruto do agente → situação, texto e tom para o operador
+     7. UI          desenho na tela (não faz fetch e não conhece o formato bruto do agente)
+   ========================================================================== */
+
+/* ---------- 1. Config ---------- */
+const params = new URLSearchParams(location.search);
+const Config = {
+  pollMs: Math.max(1, Number(params.get('intervalo')) || 2) * 1000, // ?intervalo=5 (segundos)
+  staleAfterMs: 0, // calculado abaixo: 3 ciclos sem resposta, no mínimo 6 s
+  demo: params.get('demo'),
+  replaysPerPage: 10,
+  agentReplayLimit: 50, // src/agent.js replays(limit = 50)
+  lowDiskGb: 5,
+  messageMs: 8000,
+};
+Config.staleAfterMs = Math.max(6000, Config.pollMs * 3);
+/* Pontos de integração pendentes (o agente ainda não informa; o painel já aceita e mostra quando vier):
+   - /api/status: disco_total_mb  → barra de uso do disco
+   - /api/status: cameras[].estado ('inicializando'|'reconectando'|…) → substitui a dedução feita em Derive.camera
+   - /api/status: cameras[].iniciado_em (ISO) → "Última inicialização" nos detalhes da quadra
+   - /api/replays: filtros por período/quadra no servidor, hoje feitos aqui sobre os 50 mais recentes */
+
+/* ---------- 2. Util ---------- */
+const $ = (s, root = document) => root.querySelector(s);
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ESCAPES[c]);
-const fmt = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR') : '–';
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
-const num = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const item = (label, value) => `<div><dt class="label">${label}</dt><dd>${esc(value)}</dd></div>`;
-const STATUS = {
+const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-BR') : '–');
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '');
+const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR') : '–');
+const num = (n, d = 1) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function elapsed(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  return `${Math.floor(s / 3600)} h`;
+}
+const icon = (name, cls = '') =>
+  `<svg${cls ? ` class="${cls}"` : ''} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+const item = (label, value) => `<div><dt class="label">${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+
+/* ---------- 3. AgentApi (real) ---------- */
+const AgentApi = {
+  name: 'agente',
+  async status() {
+    const r = await fetch('/api/status', { cache: 'no-store' });
+    if (!r.ok) throw new Error(`O agente respondeu HTTP ${r.status}`);
+    return r.json();
+  },
+  async replays() {
+    const r = await fetch('/api/replays', { cache: 'no-store' });
+    if (!r.ok) throw new Error(`O agente respondeu HTTP ${r.status}`);
+    return r.json();
+  },
+  // Devolve { ok, status, body }; só lança se não houver resposta (rede/agente parado).
+  async requestReplay(quadra) {
+    const r = await fetch('/api/replay?quadra=' + encodeURIComponent(quadra), { method: 'POST' });
+    let body = null;
+    try { body = await r.json(); } catch { /* resposta sem corpo JSON */ }
+    return { ok: r.ok, status: r.status, body };
+  },
+};
+
+/* ---------- 4. DemoSource (dados simulados; nunca usados sem ?demo=) ---------- */
+const DEMO_SCENARIOS = {
+  operacao: 'Operação normal',
+  problemas: 'Quadras com problemas',
+  iniciando: 'Agente iniciando',
+  api: 'API indisponível',
+  erro: 'Erro ao iniciar',
+  offline: 'Agente offline',
+};
+
+function createDemoSource(scenario) {
+  const born = Date.now();
+  const iso = (secondsAgo) => new Date(born - secondsAgo * 1000).toISOString();
+  const MB = 1048576;
+  const cam = (quadra, name, extra = {}) => ({
+    quadra, name, source: `rtsp://***@192.168.0.2${quadra}/stream1`, running: true, restarts: 0,
+    segments: 40, last_segment_age_seconds: 1.2, iniciado_em: iso(5 * 3600), ...extra,
+  });
+  const rep = (id, quadra, secondsAgo, status, extra = {}) => {
+    const sent = status === 'enviado';
+    const early = status === 'processando';
+    return {
+      id: `demo-${id}`, quadra, quadra_nome: `Quadra ${quadra}`, pressed_at: iso(secondsAgo), status,
+      clip_start: early ? undefined : iso(secondsAgo + 25), clip_end: early ? undefined : iso(secondsAgo - 5),
+      duration_s: early ? undefined : 30, size_bytes: early ? undefined : Math.round((1.4 + (id % 7) / 10) * MB),
+      id_replay: sent ? `rpl_${1000 + id}` : undefined, video_url: sent ? `replays/demo/${1000 + id}.mp4` : undefined,
+      ...extra,
+    };
+  };
+  const base = {
+    versao: '0.7.0', estado: 'ok', arena: 'Arena Praia do Sol', destino: 'https://api.repeteco.example',
+    clip_seconds: 30, disco_livre_mb: 183 * 1024, disco_total_mb: 500 * 1024,
+  };
+  const normalCams = [cam('1', 'Quadra 1', { segments: 40 }), cam('2', 'Quadra 2', { segments: 36 }), cam('3', 'Quadra 3', { segments: 41 })];
+  const normalReplays = [
+    rep(1, '2', 20, 'processando'),
+    rep(2, '1', 95, 'pendente', { error: 'tentativa 2: fetch failed' }),
+    ...Array.from({ length: 13 }, (_, i) => rep(10 + i, String((i % 3) + 1), 400 + i * 900, 'enviado')),
+  ];
+  const defs = {
+    operacao: { status: { ...base, cameras: normalCams }, replays: normalReplays },
+    problemas: {
+      status: {
+        ...base, disco_livre_mb: 3.4 * 1024,
+        cameras: [
+          cam('1', 'Quadra 1'),
+          cam('2', 'Quadra 2', { running: false, segments: 18, last_segment_age_seconds: 312, restarts: 2 }),
+          cam('3', 'Quadra 3', { segments: 0, last_segment_age_seconds: 9999, iniciado_em: iso(8) }),
+          cam('4', 'Quadra 4', { running: false, segments: 0, last_segment_age_seconds: 9999, restarts: 9,
+            last_error: 'ffmpeg encerrou com código 1: rtsp://***@192.168.0.24/stream1: Connection refused' }),
+          cam('5', 'Quadra 5', { segments: 22, last_segment_age_seconds: 17.4, restarts: 1 }),
+          cam('6', 'Quadra 6', { estado: 'reconectando', running: false, segments: 12, last_segment_age_seconds: 41, restarts: 3,
+            last_error: 'timeout ao ler a câmera (sem dados por 10 s)' }),
+        ],
+      },
+      replays: [
+        rep(1, '1', 30, 'processando'),
+        rep(2, '4', 240, 'erro', { error: 'ffmpeg encerrou com código 1: não há segmentos suficientes no buffer (0 de 15)', clip_start: undefined, clip_end: undefined, duration_s: undefined, size_bytes: undefined }),
+        rep(3, '2', 900, 'pendente', { error: 'tentativa 4: fetch failed' }),
+        rep(4, '1', 1500, 'descartado', { error: 'descartado: replay com mais de 24 h sem envio' }),
+        rep(5, '5', 2400, 'enviado'),
+        rep(6, '3', 3300, 'enviado'),
+        rep(7, '6', 5000, 'erro', { error: 'Erro ao recortar o vídeo: arquivo de trecho corrompido', clip_start: undefined, clip_end: undefined, duration_s: undefined, size_bytes: undefined }),
+        rep(8, '1', 7200, 'enviado'),
+      ],
+    },
+    iniciando: { status: { ...base, estado: 'iniciando', arena: undefined, cameras: [] }, replays: [] },
+    api: { status: { ...base, estado: 'aguardando a API (fetch failed)', arena: undefined, cameras: [] }, replays: [] },
+    erro: { status: { ...base, estado: 'erro: API recusou a configuração da arena ARENA-XWPS: API 401: Token do agente inválido ou inativo', arena: undefined, cameras: [] }, replays: [] },
+  };
+  const data = defs[scenario] ?? defs.operacao;
+  const live = [...data.replays]; // lista mutável: cliques na demo adicionam replays simulados
+  const lastPress = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const offline = () => scenario === 'offline' && Date.now() - born > 6000; // funciona 6 s e some
+  const body = scenario === 'offline' ? defs.operacao : data;
+  return {
+    name: 'demo',
+    async status() { await sleep(120); if (offline()) throw new Error('Failed to fetch'); return structuredClone(body.status); },
+    async replays() { await sleep(120); if (offline()) throw new Error('Failed to fetch'); return structuredClone(scenario === 'offline' ? defs.operacao.replays : live); },
+    async requestReplay(quadra) {
+      await sleep(400);
+      if (offline()) throw new Error('Failed to fetch');
+      if (body.status.estado !== 'ok') return { ok: false, status: 503, body: { error: { code: 'AGENT_NOT_READY', message: `Agente não está pronto: ${body.status.estado}` } } };
+      if (Date.now() - (lastPress[quadra] ?? 0) < 8000) return { ok: false, status: 429, body: { error: { code: 'DEBOUNCED', message: 'Clique ignorado (bloqueio contra cliques repetidos)' } } };
+      lastPress[quadra] = Date.now();
+      const id = 100 + live.length;
+      const r = rep(id, quadra, 0, 'processando');
+      live.unshift(r);
+      setTimeout(() => Object.assign(r, rep(id, quadra, 0, 'pendente')), 2500);
+      setTimeout(() => Object.assign(r, rep(id, quadra, 0, 'enviado')), 5500);
+      return { ok: true, status: 202, body: { id: r.id, status: 'processando', pressed_at: r.pressed_at } };
+    },
+  };
+}
+
+/* ---------- 5. Store ---------- */
+const Store = {
+  source: AgentApi,
+  state: { status: null, replays: [], lastOk: null, error: null, loading: true, lastArena: null },
+  listeners: new Set(),
+  inFlight: null,
+  subscribe(fn) { this.listeners.add(fn); },
+  emit() { for (const fn of this.listeners) fn(this.state); },
+  useSource(source) {
+    this.source = source;
+    this.state = { status: null, replays: [], lastOk: null, error: null, loading: true, lastArena: null };
+    this.emit();
+    return this.refresh();
+  },
+  refresh() {
+    if (this.inFlight) return this.inFlight;
+    const source = this.source;
+    this.inFlight = (async () => {
+      try {
+        const [status, replays] = await Promise.all([source.status(), source.replays()]);
+        if (source !== this.source) return;
+        Object.assign(this.state, { status, replays, lastOk: Date.now(), error: null, loading: false });
+        if (status.arena) this.state.lastArena = status.arena;
+      } catch (e) {
+        if (source !== this.source) return;
+        Object.assign(this.state, { error: e, loading: false });
+      } finally {
+        this.inFlight = null;
+      }
+      this.emit();
+    })();
+    return this.inFlight;
+  },
+  isStale(now = Date.now()) { return this.state.lastOk !== null && now - this.state.lastOk > Config.staleAfterMs; },
+  start() {
+    this.refresh();
+    setInterval(() => this.refresh(), Config.pollMs);
+  },
+};
+
+/* ---------- 6. Derive: regras puras ---------- */
+const TONES = {
   success: { tone: 'is-success', icon: 'circle-check' },
   warning: { tone: 'is-warning', icon: 'triangle-alert' },
   danger: { tone: 'is-danger', icon: 'octagon-alert' },
   waiting: { tone: 'is-warning', icon: 'hourglass' },
-  loading: { tone: 'is-warning', icon: 'loader-circle' },
-  starting: { tone: 'is-info', icon: 'loader-circle' },
+  loading: { tone: 'is-info', icon: 'loader-circle', spin: true },
+  muted: { tone: '', icon: 'ban' },
 };
-const REPLAY_STATUS = {
-  enviado: ['Enviado', STATUS.success],
-  pendente: ['Aguardando envio', STATUS.waiting],
-  processando: ['Processando', STATUS.loading],
-  erro: ['Erro', STATUS.danger],
+
+const Derive = {
+  // Situação geral do agente. Estados reais: src/agent.js e src/index.js; "offline" é do lado do painel.
+  agent(s) {
+    const estado = s.status?.estado ?? 'ok';
+    if (s.error) {
+      return {
+        key: 'offline', label: 'Agente offline', status: TONES.danger,
+        link: { label: 'Conexão desconhecida', status: { ...TONES.muted, icon: 'wifi-off' } },
+        summary: { tone: TONES.warning, text: 'Não sabemos a situação atual: o painel está sem contato com o agente.' },
+        hint: 'Sem comunicação com o agente. O botão volta quando a conexão for restabelecida.',
+        banner: {
+          status: TONES.danger, title: 'Agente offline',
+          text: 'O painel perdeu a comunicação com o agente. Ele pode estar parado ou reiniciando.',
+          extra: 'O painel tenta reconectar sozinho. O que aparece abaixo é da última atualização recebida.',
+          details: [['Erro', s.error.message ?? String(s.error)], ['Última resposta', s.lastOk ? fmtDateTime(s.lastOk) : 'nenhuma desde que a página abriu'], ['Endereço do painel', location.origin]],
+        },
+      };
+    }
+    if (!s.status) {
+      return { key: 'carregando', label: 'Conectando ao agente…', status: TONES.loading, link: { label: 'Aguardando dados', status: TONES.loading },
+        summary: { tone: TONES.loading, text: 'Carregando a situação do sistema…' }, hint: 'Aguarde o painel carregar.' };
+    }
+    if (estado === 'ok') {
+      return { key: 'ok', label: 'Agente ativo', status: TONES.success, link: { label: 'Servidor conectado', status: TONES.success } };
+    }
+    if (estado.startsWith('iniciando')) {
+      return {
+        key: 'iniciando', label: 'Iniciando', status: TONES.loading,
+        link: { label: 'Conectando ao servidor', status: TONES.loading },
+        summary: { tone: TONES.loading, text: 'O sistema está sendo preparado. Ainda não é possível gerar replays.' },
+        hint: 'Disponível quando o agente terminar de iniciar.',
+        banner: {
+          status: TONES.loading, title: 'Iniciando o agente',
+          text: 'O agente está iniciando e preparando as câmeras. Aguarde até que a operação seja concluída.',
+          extra: 'Primeiro ele busca as configurações da arena no servidor. As operações de replay estarão disponíveis quando a conexão for estabelecida.',
+          details: [['Situação informada', estado]],
+        },
+      };
+    }
+    if (estado.startsWith('aguardando a API')) {
+      return {
+        key: 'api', label: 'Aguardando a API', status: TONES.waiting,
+        link: { label: 'Servidor sem resposta', status: TONES.warning },
+        summary: { tone: TONES.warning, text: 'O sistema não está conseguindo falar com o servidor. Os replays estão indisponíveis por enquanto.' },
+        hint: 'Disponível quando a conexão com o servidor for restabelecida.',
+        banner: {
+          status: TONES.warning, title: 'API indisponível',
+          text: 'O agente não conseguiu se comunicar com o servidor. Estamos tentando restabelecer a conexão automaticamente.',
+          extra: 'Ele tenta de novo a cada 10 segundos.',
+          details: [['Situação informada', estado]],
+        },
+      };
+    }
+    if (estado.startsWith('erro:')) {
+      return {
+        key: 'erro', label: 'Erro ao iniciar', status: TONES.danger,
+        link: { label: 'Sem acesso ao servidor', status: TONES.danger },
+        summary: { tone: TONES.danger, text: 'O sistema não está funcionando. Chame o suporte se o problema continuar.' },
+        hint: 'Indisponível: o agente não conseguiu iniciar.',
+        banner: {
+          status: TONES.danger, title: 'Erro ao iniciar',
+          text: 'O agente não conseguiu iniciar. Verifique os detalhes para identificar o motivo.',
+          extra: 'Ele tenta iniciar de novo a cada 60 segundos.',
+          details: [['Motivo', estado.replace(/^erro:\s*/, '')]],
+        },
+      };
+    }
+    return {
+      key: 'desconhecido', label: 'Agente não está pronto', status: TONES.warning, link: { label: 'Situação desconhecida', status: TONES.muted },
+      summary: { tone: TONES.warning, text: 'O agente informou uma situação que o painel não conhece.' }, hint: 'Indisponível no momento.',
+      banner: { status: TONES.warning, title: 'O agente não está pronto', text: 'O agente informou uma situação que o painel não conhece.', details: [['Situação informada', estado]] },
+    };
+  },
+
+  // Situação de uma quadra. Se o agente passar `estado`, ele manda; senão deduz do que já informa.
+  camera(c, agent) {
+    const explicit = {
+      inicializando: ['Inicializando', TONES.loading, 'Preparando a gravação. Em instantes o replay estará disponível.'],
+      reconectando: ['Reconectando', { tone: 'is-warning', icon: 'refresh-cw', spin: true }, 'Tentando reconectar à câmera automaticamente.'],
+    };
+    let key;
+    if (c.estado && explicit[c.estado]) key = c.estado;
+    else if (agent.key === 'iniciando') key = 'inicializando';
+    else if (c.running && c.segments === 0) key = 'inicializando';
+    else if (c.running && c.last_segment_age_seconds >= 6) key = 'sem_sinal';
+    else if (c.running) key = 'gravando';
+    else if (c.last_error) key = 'erro';
+    else key = 'parada';
+    const table = {
+      gravando: ['Gravando', TONES.success, 'Gravando normalmente.'],
+      sem_sinal: ['Sem sinal', { tone: 'is-warning', icon: 'video-off' }, 'A câmera está ligada, mas as imagens não estão chegando.'],
+      parada: ['Parada', { tone: 'is-danger', icon: 'circle-pause' }, 'A gravação está parada. Os replays não terão imagens novas.'],
+      erro: ['Erro', TONES.danger, 'A gravação falhou. Veja os detalhes técnicos.'],
+      ...explicit,
+    };
+    const [label, status, line] = table[key];
+    return { key, label, status, line, attention: ['sem_sinal', 'parada', 'erro', 'reconectando'].includes(key) };
+  },
+
+  // Botão "Gerar replay": nunca parece funcional quando não está.
+  button(c, cam, agent, { busy, stale }) {
+    if (busy) return { disabled: true, loading: true, label: 'Gerando replay…' };
+    if (agent.key === 'offline' || stale) return { disabled: true, hint: agent.hint ?? 'Sem comunicação com o agente. O botão volta quando a conexão for restabelecida.' };
+    if (agent.key !== 'ok') return { disabled: true, hint: agent.hint };
+    if (c.segments === 0) return { disabled: true, hint: 'Não há gravação suficiente para gerar este replay. Aguarde alguns instantes e tente novamente.' };
+    if (cam.key === 'parada' || cam.key === 'erro') return { disabled: false, hint: 'A gravação está parada: o replay usará só o que já foi gravado.' };
+    if (cam.key === 'sem_sinal') return { disabled: false, hint: 'A câmera está sem imagem: o replay pode terminar antes do momento atual.' };
+    return { disabled: false };
+  },
+
+  // Resposta do pedido de replay → mensagem para o operador (o texto técnico fica em `tech`).
+  press(res) {
+    const err = res.body?.error;
+    if (res.ok) return { tone: 'is-success', text: `Pedido aceito às ${fmtTime(res.body?.pressed_at ?? new Date())}. O replay aparece em “Replays gerados” e é enviado automaticamente.` };
+    const known = {
+      DEBOUNCED: { tone: 'is-warning', text: 'Você acabou de gerar um replay nesta quadra. Aguarde alguns segundos e tente de novo.' },
+      AGENT_NOT_READY: { tone: 'is-warning', text: 'O agente ainda não está pronto. Aguarde a inicialização terminar e tente de novo.' },
+      COURT_NOT_FOUND: { tone: 'is-danger', text: 'Esta quadra não está mais disponível. Atualize a página.' },
+    }[err?.code];
+    if (known) return known;
+    return { tone: 'is-danger', text: 'Não foi possível gerar o replay agora. Tente de novo em instantes; se continuar, chame o suporte.', tech: err ? `${err.code ?? res.status}: ${err.message ?? ''}` : `HTTP ${res.status}` };
+  },
+
+  replay(r) {
+    const table = {
+      enviado: ['Enviado', TONES.success],
+      pendente: ['Aguardando envio', TONES.waiting],
+      processando: ['Processando', TONES.loading],
+      erro: ['Erro', TONES.danger],
+      descartado: ['Descartado', TONES.muted],
+    };
+    const [label, status] = table[r.status] ?? [r.status, TONES.warning];
+    const attempts = /^tentativa (\d+)/.exec(r.error ?? '');
+    let note = null;
+    if (r.status === 'erro') note = { status: TONES.danger, text: 'Não foi possível concluir este replay. O motivo está nos detalhes técnicos.' };
+    else if (r.status === 'descartado') note = { status: TONES.muted, text: 'Este replay foi descartado e não será enviado.' };
+    else if (r.status === 'pendente' && attempts) note = { status: TONES.warning, text: `O envio falhou ${plural(Number(attempts[1]), 'vez', 'vezes')}. O agente tenta de novo automaticamente.` };
+    return { label, status, note, attempts: attempts ? Number(attempts[1]) : 0 };
+  },
+
+  summary(agent, cams) {
+    if (agent.summary) return agent.summary;
+    if (!cams.length) return { tone: TONES.loading, text: 'Nenhuma quadra ativa por enquanto.' };
+    const bad = cams.filter((c) => c.cam.attention);
+    if (!bad.length) return { tone: TONES.success, text: cams.length === 1 ? 'Tudo certo: a quadra está gravando normalmente.' : `Tudo certo: as ${cams.length} quadras estão gravando normalmente.` };
+    const worst = bad.some((c) => c.cam.status.tone === 'is-danger') ? TONES.danger : TONES.warning;
+    return { tone: worst, text: `${plural(bad.length, 'quadra precisa', 'quadras precisam')} de atenção: ${bad.map((c) => c.raw.name).join(', ')}.` };
+  },
+
+  disk(st) {
+    if (st.disco_livre_mb == null) return null;
+    const freeGb = st.disco_livre_mb / 1024;
+    const out = { freeGb, low: freeGb < Config.lowDiskGb };
+    if (st.disco_total_mb) {
+      const used = 1 - st.disco_livre_mb / st.disco_total_mb;
+      Object.assign(out, { totalGb: st.disco_total_mb / 1024, usedPct: Math.round(used * 100), tone: used >= 0.92 ? 'is-danger' : used >= 0.8 ? 'is-warning' : 'is-success' });
+    }
+    return out;
+  },
 };
-const statusContent = (text, { icon }) =>
-  `<svg${icon === 'loader-circle' ? ' class="spin"' : ''} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-${icon}"/></svg>${esc(text)}`;
-// Só mexe no DOM quando o status muda: o polling não reinicia a animação nem repete o anúncio.
-function drawStatus(el, text, status) {
-  const key = status.icon + text;
-  if (el.dataset.key === key) return;
-  el.dataset.key = key;
-  el.className = 'status ' + status.tone;
-  el.innerHTML = statusContent(text, status);
-}
-const msgs = {};
-let camsKey = null;
-let replaysKey = null;
-let lastOk = null;
-let arenaKnown = false;
 
-// Faixa de largura total com o detalhamento do erro do agente; sem argumento, esconde.
-function setBanner(banner) {
-  const el = $('#banner');
-  el.hidden = !banner;
-  if (!banner) return;
-  const key = JSON.stringify(banner);
-  if (el.dataset.key === key) return;
-  el.dataset.key = key;
-  el.className = 'banner ' + banner.status.tone;
-  el.setAttribute('role', banner.status.tone === 'is-danger' ? 'alert' : 'status');
-  $('#banner-icon use').setAttribute('href', '#icon-' + banner.status.icon);
-  $('#banner-icon').classList.toggle('spin', banner.status.icon === 'loader-circle');
-  $('#banner-title').textContent = banner.title;
-  $('#banner-text').textContent = banner.text;
-  $('#banner-details').innerHTML = banner.details.filter(([, v]) => v).map(([k, v]) => item(k, v)).join('');
-}
+/* ---------- 7. UI ---------- */
+const UI = {
+  busy: {}, msgs: {}, camsKey: null, replaysKey: null,
+  filters: { quadra: '', status: '', periodo: 'todos' }, limit: Config.replaysPerPage,
 
-// Estados do agente (src/agent.js e src/index.js) e o que o painel mostra em cada um.
-function describeAgent(st) {
-  const estado = st.estado || 'ok';
-  if (estado === 'ok') return { label: 'Agente ativo', status: STATUS.success };
-  if (estado.startsWith('iniciando')) {
-    // src/agent.js start(): busca a configuração da arena na API e abre o buffer de cada câmera.
-    return {
-      label: 'Iniciando', status: STATUS.starting,
-      banner: {
-        status: STATUS.starting, title: 'Iniciando o agente',
-        text: 'O agente está buscando a configuração da arena no servidor e abrindo o buffer das câmeras. O botão só gera replays quando ele terminar.',
-        details: [],
-      },
-    };
-  }
-  if (estado.startsWith('aguardando a API')) {
-    return {
-      label: 'Aguardando a API', status: STATUS.waiting,
-      banner: {
-        status: STATUS.warning, title: 'O agente está sem acesso à API',
-        text: 'Não foi possível buscar a configuração da arena. O agente tenta de novo a cada 10 s e, até lá, o botão não gera replays.',
-        details: [['Situação', estado]],
-      },
-    };
-  }
-  if (estado.startsWith('erro:')) {
-    return {
-      label: 'Erro ao iniciar', status: STATUS.danger,
-      banner: {
-        status: STATUS.danger, title: 'O agente não conseguiu iniciar',
-        text: 'Ele tenta iniciar de novo a cada 60 s. O motivo está abaixo e também no agent.log.',
-        details: [['Motivo', estado.replace(/^erro:\s*/, '')]],
-      },
-    };
-  }
-  return {
-    label: 'Agente não está pronto', status: STATUS.warning,
-    banner: { status: STATUS.warning, title: 'O agente não está pronto', text: 'O agente informou um estado desconhecido.', details: [['Situação', estado]] },
-  };
-}
+  status(el, text, st, large = false) {
+    const key = st.icon + text + (st.spin ? 's' : '');
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.className = `status ${st.tone}${large ? ' is-large' : ''}`;
+    el.innerHTML = icon(st.icon, st.spin ? 'spin' : '') + esc(text);
+  },
 
-function offlineBanner(e) {
-  return {
-    status: STATUS.danger, title: 'O painel perdeu a conexão com o agente',
-    text: 'O agente pode ter parado ou estar reiniciando. O painel tenta reconectar a cada 2 s.',
-    details: [['Erro', e.message ?? String(e)], ['Última resposta', lastOk ? fmt(lastOk) : 'nenhuma desde que a página abriu'], ['Endereço', location.origin]],
-  };
-}
+  banner(b) {
+    const el = $('#banner');
+    el.hidden = !b;
+    if (!b) return;
+    const key = JSON.stringify(b);
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.className = `banner ${b.status.tone}`;
+    el.setAttribute('role', b.status.tone === 'is-danger' ? 'alert' : 'status');
+    $('#banner-icon').innerHTML = `<use href="#icon-${b.status.icon}"/>`;
+    $('#banner-icon').classList.toggle('spin', Boolean(b.status.spin));
+    $('#banner-title').textContent = b.title;
+    $('#banner-text').textContent = b.text;
+    $('#banner-extra').textContent = b.extra ?? '';
+    $('#banner-extra').hidden = !b.extra;
+    const rows = (b.details ?? []).filter(([, v]) => v);
+    $('#banner-tech').hidden = !rows.length;
+    $('#banner-details').innerHTML = rows.map(([k, v]) => item(k, v)).join('');
+  },
 
-async function press(q) {
-  msgs[q] = { text: 'Enviando…' }; drawMsgs();
-  try {
-    const r = await fetch('/api/replay?quadra=' + encodeURIComponent(q), { method: 'POST' });
-    const j = await r.json();
-    msgs[q] = r.ok
-      ? { text: `Replay criado às ${fmt(j.pressed_at)}`, tone: 'is-success' }
-      : { text: j.error?.message ?? `Erro ${r.status}`, tone: 'is-danger' };
-  } catch (e) { msgs[q] = { text: e.message ?? String(e), tone: 'is-danger' }; }
-  drawMsgs(); refresh();
-}
+  hero(s, agent, cams) {
+    const el = $('#arena');
+    const name = s.status?.arena ?? s.lastArena;
+    el.textContent = name || (agent.key === 'iniciando' || agent.key === 'carregando' ? 'Identificando a arena…' : 'Arena não identificada');
+    el.classList.toggle('is-placeholder', !name);
+    this.status($('#state'), agent.label, agent.status, true);
+    this.status($('#link'), agent.link.label, agent.link.status, true);
+    const sum = Derive.summary(agent, cams);
+    const box = $('#summary');
+    const key = sum.tone.icon + sum.text;
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.className = `summary ${sum.tone.tone}`;
+      box.innerHTML = icon(sum.tone.icon, sum.tone.spin ? 'spin' : '') + `<span>${esc(sum.text)}</span>`;
+    }
+  },
 
-function drawMsgs() {
-  for (const card of $('#cams').querySelectorAll('[data-quadra]')) {
-    const msg = msgs[card.dataset.quadra];
-    const el = card.querySelector('[data-field=message]');
-    el.textContent = msg?.text ?? '';
-    el.className = 'notice ' + (msg?.tone ?? '');
-    el.hidden = !msg;
-  }
-}
+  fresh(s, stale) {
+    const el = $('#fresh');
+    if (!s.lastOk) { el.className = 'freshness'; el.textContent = 'Aguardando a primeira atualização…'; return; }
+    const age = Date.now() - s.lastOk;
+    const bad = stale || s.error;
+    el.className = `freshness ${bad ? 'is-warning' : 'is-success'}`;
+    el.textContent = bad
+      ? `Dados desatualizados: última atualização às ${fmtTime(s.lastOk)} (há ${elapsed(age)})`
+      : `Atualizado às ${fmtTime(s.lastOk)}${age >= 2000 ? ` (há ${elapsed(age)})` : ''}`;
+    $('#app').toggleAttribute('data-stale', Boolean(bad));
+  },
 
-function renderCameras(cameras) {
-  const root = $('#cams');
-  const key = JSON.stringify(cameras.map((c) => [c.quadra, c.name]));
-  if (key !== camsKey) {
-    camsKey = key;
-    root.innerHTML = cameras.length ? cameras.map((c) => `
-      <article class="card camera" data-quadra="${esc(c.quadra)}">
-        <div class="camera-head"><h3>${esc(c.name)}</h3><span class="status"></span></div>
-        <dl class="stats">
-          <div><dt class="label">Buffer</dt><dd data-field="segments"></dd></div>
-          <div><dt class="label">Reinícios</dt><dd data-field="restarts"></dd></div>
-        </dl>
-        <p class="notice is-danger" data-field="error" hidden></p>
-        <button class="button" type="button">
-          <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-clapperboard"/></svg>
-          Gerar replay
-        </button>
-        <p class="notice" data-field="message" role="status" hidden></p>
-        <details class="details">
-          <summary class="label">Detalhes técnicos</summary>
-          <div class="details-body"><dl>${item('ID da quadra', c.quadra)}${item('Fonte', c.source)}</dl></div>
-        </details>
-      </article>`).join('') : '<p class="card empty">Nenhuma quadra ativa por enquanto.</p>';
-  }
-  cameras.forEach((c, i) => {
-    const card = root.children[i];
-    const ok = c.running && c.last_segment_age_seconds < 6;
-    drawStatus(card.querySelector('.status'), ok ? 'Gravando' : 'Parada', ok ? STATUS.success : STATUS.danger);
-    card.querySelector('[data-field=segments]').textContent = c.segments;
-    card.querySelector('[data-field=restarts]').textContent = c.restarts;
-    const error = card.querySelector('[data-field=error]');
-    error.textContent = c.last_error ? `Último erro: ${c.last_error}` : '';
-    error.hidden = !c.last_error;
-  });
-  drawMsgs();
-}
+  system(st) {
+    $('#server').textContent = st?.destino || '–';
+    $('#window').textContent = st?.clip_seconds != null ? `${st.clip_seconds} s` : '–';
+    $('#version').textContent = st?.versao || '–';
+    const disk = st ? Derive.disk(st) : null;
+    const el = $('#disk');
+    if (!disk) { el.textContent = '–'; return; }
+    const meter = disk.usedPct != null
+      ? `<span class="meter ${disk.tone}" role="img" aria-label="${disk.usedPct}% do disco em uso"><span style="width:${disk.usedPct}%"></span></span><small>${disk.usedPct}% em uso de ${num(disk.totalGb, 0)} GB</small>` : '';
+    const low = disk.low ? `<span class="notice is-warning">Pouco espaço livre: libere espaço para evitar perder replays.</span>` : '';
+    const html = `${num(disk.freeGb, 0)} GB${meter}${low}`;
+    if (el.dataset.key !== html) { el.dataset.key = html; el.innerHTML = html; }
+  },
 
-const cell = (name, value) =>
-  `<div class="cell"${value ? '' : ' data-empty'}><span class="label cell-label">${name}</span><span class="cell-value">${esc(value || '–')}</span></div>`;
+  // ----- Quadras -----
+  cameras(s, agent, stale) {
+    const list = s.status?.cameras ?? [];
+    const root = $('#cams');
+    const key = JSON.stringify(list.map((c) => [c.quadra, c.name]));
+    if (key !== this.camsKey) {
+      this.camsKey = key;
+      root.innerHTML = list.length ? list.map((c) => `
+        <article class="card camera" data-quadra="${esc(c.quadra)}">
+          <div class="camera-head"><h3>${esc(c.name)}</h3><span class="status"></span></div>
+          <p class="camera-line" data-field="line"></p>
+          <dl class="stats">
+            <div><dt class="label">Buffer</dt><dd data-field="segments"></dd></div>
+            <div><dt class="label">Reinícios</dt><dd data-field="restarts"></dd></div>
+          </dl>
+          <p class="notice is-danger" data-field="error" hidden></p>
+          <div class="camera-action">
+            <button class="button" type="button" data-action="press"></button>
+            <p class="hint" data-field="hint" hidden></p>
+            <p class="notice" data-field="message" role="status" aria-live="polite" hidden></p>
+          </div>
+          <details class="details">
+            <summary class="label">Detalhes técnicos${icon('chevron-down')}</summary>
+            <div class="details-body"><dl data-field="details"></dl></div>
+          </details>
+        </article>`).join('') : `<p class="card empty" style="grid-column:1/-1">${agent.key === 'ok' ? 'Nenhuma quadra ativa por enquanto.' : 'As quadras aparecem aqui quando o agente estiver pronto.'}</p>`;
+    }
+    const derived = list.map((raw) => ({ raw, cam: Derive.camera(raw, agent) }));
+    derived.forEach(({ raw: c, cam }, i) => {
+      const card = root.children[i];
+      if (!card?.dataset.quadra) return;
+      this.status(card.querySelector('.status'), cam.label, cam.status);
+      card.style.setProperty('--tone', `var(--${{ 'is-success': 'success', 'is-warning': 'warning-strong', 'is-danger': 'danger', 'is-info': 'info' }[cam.status.tone] ?? 'muted-foreground'})`);
+      card.classList.toggle('is-attention', cam.attention);
+      card.querySelector('[data-field=line]').textContent = cam.line;
+      card.querySelector('[data-field=segments]').textContent = c.segments;
+      card.querySelector('[data-field=restarts]').textContent = c.restarts;
+      const err = card.querySelector('[data-field=error]');
+      err.textContent = c.last_error ? `Último erro: ${c.last_error}` : '';
+      err.hidden = !c.last_error;
+      const btn = Derive.button(c, cam, agent, { busy: this.busy[c.quadra], stale });
+      const button = card.querySelector('[data-action=press]');
+      const bkey = JSON.stringify(btn);
+      if (button.dataset.key !== bkey) {
+        button.dataset.key = bkey;
+        button.disabled = btn.disabled;
+        button.setAttribute('aria-busy', btn.loading ? 'true' : 'false');
+        button.innerHTML = icon(btn.loading ? 'loader-circle' : 'clapperboard', btn.loading ? 'spin' : '') + (btn.label ?? 'Gerar replay');
+      }
+      const hint = card.querySelector('[data-field=hint]');
+      hint.textContent = btn.hint ?? ''; hint.hidden = !btn.hint;
+      const msg = this.msgs[c.quadra];
+      const m = card.querySelector('[data-field=message]');
+      m.hidden = !msg;
+      m.className = `notice ${msg?.tone ?? ''}`;
+      m.innerHTML = msg ? esc(msg.text) + (msg.tech ? `<small>${esc(msg.tech)}</small>` : '') : '';
+      const age = c.last_segment_age_seconds;
+      const details = [
+        ['ID da quadra', c.quadra], ['Fonte da câmera', c.source],
+        ['Processo de gravação', c.running ? 'em execução' : 'parado'],
+        c.estado ? ['Estado informado pelo agente', c.estado] : null,
+        c.iniciado_em ? ['Última inicialização', fmtDateTime(c.iniciado_em)] : null,
+        ['Última gravação recebida', age < 9999 ? `há ${num(age)} s (${fmtTime(s.status.agora ?? s.lastOk)})` : 'nenhuma ainda'],
+        ['Buffer', `${c.segments} trechos`], ['Reinícios', String(c.restarts)],
+        c.last_error ? ['Último erro técnico', c.last_error] : null,
+      ].filter(Boolean);
+      const dl = card.querySelector('[data-field=details]');
+      const html = details.map(([k, v]) => item(k, v)).join('');
+      if (dl.dataset.key !== html) { dl.dataset.key = html; dl.innerHTML = html; }
+    });
+    $('#cams-hint').textContent = list.length ? plural(list.length, 'quadra', 'quadras') : '';
+    return derived;
+  },
 
-// O vídeo fica num bucket privado: o painel mostra só os dados do replay, sem player.
-// Erro e alerta ficam dentro dos detalhes técnicos; o badge de status já resume a situação.
-function replayRow(r, open) {
-  const [label, status] = REPLAY_STATUS[r.status] ?? [r.status, STATUS.warning];
-  const notice = r.error ? `<p class="notice ${r.status === 'erro' ? 'is-danger' : 'is-warning'}">${esc(r.error)}</p>` : '';
-  return `
-    <article class="replay">
-      <div class="replay-row">
-        <div class="replay-when"><time class="replay-time">${fmt(r.pressed_at)}</time><span class="label">${fmtDate(r.pressed_at)}</span></div>
-        <h3 class="replay-court">${esc(r.quadra_nome || r.quadra)}</h3>
-        <div class="replay-meta">
-          ${cell('Trecho', r.clip_start && `${fmt(r.clip_start)} → ${fmt(r.clip_end)}`)}
-          ${cell('Duração', r.duration_s && `${num(r.duration_s)} s`)}
-          ${cell('Tamanho', r.size_bytes && `${num(r.size_bytes / 1048576)} MB`)}
+  // ----- Replays -----
+  inPeriod(r) {
+    const t = new Date(r.pressed_at).getTime();
+    switch (this.filters.periodo) {
+      case '1h': return Date.now() - t <= 3600e3;
+      case 'hoje': return new Date(t).toDateString() === new Date().toDateString();
+      case '24h': return Date.now() - t <= 24 * 3600e3;
+      default: return true;
+    }
+  },
+  fillSelect(sel, options, value) {
+    const key = JSON.stringify(options);
+    if (sel.dataset.key !== key) {
+      sel.dataset.key = key;
+      sel.innerHTML = options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    }
+    if (sel.value !== value) sel.value = value;
+  },
+  filterOptions(s) {
+    const courts = new Map();
+    for (const c of s.status?.cameras ?? []) courts.set(c.quadra, c.name);
+    for (const r of s.replays) if (!courts.has(r.quadra)) courts.set(r.quadra, r.quadra_nome || r.quadra);
+    this.fillSelect($('#f-court'), [['', 'Todas as quadras'], ...courts], this.filters.quadra);
+    this.fillSelect($('#f-status'), [['', 'Todas as situações'], ['processando', 'Processando'], ['pendente', 'Aguardando envio'], ['enviado', 'Enviado'], ['erro', 'Erro'], ['descartado', 'Descartado']], this.filters.status);
+    this.fillSelect($('#f-period'), [['todos', 'Todo o período'], ['1h', 'Última hora'], ['hoje', 'Hoje'], ['24h', 'Últimas 24 horas']], this.filters.periodo);
+  },
+  cell: (name, value) => `<div class="cell"${value ? '' : ' data-empty'}><span class="label cell-label">${name}</span><span class="cell-value">${esc(value || '–')}</span></div>`,
+
+  replayItem(r, open) {
+    const d = Derive.replay(r);
+    const tech = [
+      ['ID local', r.id], r.id_replay ? ['ID no servidor', r.id_replay] : null,
+      ['Solicitado em', fmtDateTime(r.pressed_at)],
+      r.clip_start ? ['Trecho gravado', `${fmtDateTime(r.clip_start)} → ${fmtDateTime(r.clip_end)}`] : null,
+      r.duration_s ? ['Duração', `${num(r.duration_s)} s`] : null,
+      r.size_bytes ? ['Tamanho do arquivo', `${num(r.size_bytes / 1048576)} MB (${r.size_bytes.toLocaleString('pt-BR')} bytes)`] : null,
+      d.attempts ? ['Tentativas de envio com falha', String(d.attempts)] : null,
+      r.video_url ? ['Arquivo no servidor', r.video_url] : null,
+    ].filter(Boolean);
+    const error = r.error ? `<p class="notice ${r.status === 'erro' ? 'is-danger' : 'is-warning'}"><span class="label" style="color:inherit;display:block">Mensagem técnica</span>${esc(r.error)}</p>` : '';
+    return `
+      <article class="card replay" data-id="${esc(r.id)}">
+        <div class="replay-row">
+          <div class="replay-when"><time class="replay-time" datetime="${esc(r.pressed_at)}">${fmtTime(r.pressed_at)}</time><span class="label">${fmtDate(r.pressed_at)}</span></div>
+          <h3 class="replay-court">${esc(r.quadra_nome || r.quadra)}</h3>
+          <div class="replay-meta">
+            ${this.cell('Trecho', r.clip_start && `${fmtTime(r.clip_start)} → ${fmtTime(r.clip_end)}`)}
+            ${this.cell('Duração', r.duration_s && `${num(r.duration_s)} s`)}
+            ${this.cell('Tamanho', r.size_bytes && `${num(r.size_bytes / 1048576)} MB`)}
+          </div>
+          <span class="status ${d.status.tone}">${icon(d.status.icon, d.status.spin ? 'spin' : '')}${esc(d.label)}</span>
+          ${d.note ? `<p class="replay-note ${d.note.status.tone}">${icon(d.note.status.icon)}<span>${esc(d.note.text)}</span></p>` : ''}
         </div>
-        <span class="status ${status.tone}">${statusContent(label, status)}</span>
-      </div>
-      <details class="details" data-id="${esc(r.id)}"${open.has(r.id) ? ' open' : ''}>
-        <summary class="label">Detalhes técnicos</summary>
-        <div class="details-body">${notice}<dl>${item('ID local', r.id)}${r.id_replay ? item('ID no servidor', r.id_replay) : ''}${r.video_url ? item('URL do arquivo', r.video_url) : ''}</dl></div>
-      </details>
-    </article>`;
+        <details class="details" data-id="${esc(r.id)}"${open.has(r.id) ? ' open' : ''}>
+          <summary class="label">Detalhes técnicos${icon('chevron-down')}</summary>
+          <div class="details-body">${error}<dl>${tech.map(([k, v]) => item(k, v)).join('')}</dl></div>
+        </details>
+      </article>`;
+  },
+
+  replays(s) {
+    this.filterOptions(s);
+    const all = [...s.replays].sort((a, b) => new Date(b.pressed_at) - new Date(a.pressed_at));
+    const f = this.filters;
+    const filtered = all.filter((r) => (!f.quadra || r.quadra === f.quadra) && (!f.status || r.status === f.status) && this.inPeriod(r));
+    const shown = filtered.slice(0, this.limit);
+    const root = $('#replays');
+    const key = JSON.stringify([shown.map((r) => [r.id, r.status, r.id_replay, r.error, r.size_bytes]), all.length, filtered.length]);
+    if (key !== this.replaysKey) {
+      this.replaysKey = key;
+      const open = new Set([...root.querySelectorAll('details[open]')].map((d) => d.dataset.id));
+      if (shown.length) {
+        root.innerHTML = '<div class="replays-head label" aria-hidden="true"><span>Horário</span><span>Quadra</span><span>Trecho</span><span>Duração</span><span>Tamanho</span><span>Situação</span></div>'
+          + `<div class="replays-list">${shown.map((r) => this.replayItem(r, open)).join('')}</div>`;
+      } else if (all.length) {
+        root.innerHTML = '<div class="card empty">Nenhum replay com estes filtros.<br><button class="button is-quiet" type="button" data-action="clear-filters">Limpar filtros</button></div>';
+      } else {
+        root.innerHTML = '<p class="card empty">Nenhum replay ainda. Use “Gerar replay” em uma quadra; o buffer leva cerca de 30 segundos para encher.</p>';
+      }
+    }
+    const capped = s.replays.length >= Config.agentReplayLimit ? ` · o agente lista só os ${Config.agentReplayLimit} mais recentes` : '';
+    $('#replays-count').textContent = all.length ? `Mostrando ${shown.length} de ${filtered.length}${capped}` : '';
+    const more = $('#more');
+    more.hidden = filtered.length <= shown.length;
+    if (!more.hidden) {
+      more.innerHTML = `<button class="button is-quiet" type="button" data-action="more">Mostrar mais ${Math.min(Config.replaysPerPage, filtered.length - shown.length)}</button>`;
+    }
+  },
+
+  render(s) {
+    const stale = Store.isStale();
+    const agent = Derive.agent(s);
+    const cams = this.cameras(s, agent, stale || Boolean(s.error));
+    this.hero(s, agent, cams);
+    this.banner(agent.banner);
+    this.fresh(s, stale);
+    this.system(s.status);
+    this.replays(s);
+    $('#refresh').disabled = Boolean(Store.inFlight);
+  },
+
+  async press(quadra) {
+    if (this.busy[quadra]) return;
+    this.busy[quadra] = true; this.msgs[quadra] = null;
+    this.render(Store.state);
+    try {
+      const res = await Store.source.requestReplay(quadra);
+      this.msgs[quadra] = Derive.press(res);
+    } catch {
+      this.msgs[quadra] = { tone: 'is-danger', text: 'Não foi possível falar com o agente. Verifique se ele está ligado e tente de novo.' };
+    }
+    this.msgs[quadra].at = Date.now();
+    this.busy[quadra] = false;
+    this.render(Store.state);
+    Store.refresh();
+  },
+
+  // Mensagens de sucesso e aviso somem sozinhas; erros ficam até o próximo clique.
+  expireMessages() {
+    let changed = false;
+    for (const [q, m] of Object.entries(this.msgs)) {
+      if (m && m.tone !== 'is-danger' && Date.now() - m.at > Config.messageMs) { this.msgs[q] = null; changed = true; }
+    }
+    return changed;
+  },
+};
+
+/* ---------- Início ---------- */
+function setupTheme() {
+  const label = () => {
+    const text = document.documentElement.classList.contains('dark') ? 'Ativar tema claro' : 'Ativar tema escuro';
+    $('#theme').setAttribute('aria-label', text); $('#theme').title = text;
+  };
+  $('#theme').addEventListener('click', () => {
+    const dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('repeteco-theme', dark ? 'dark' : 'light'); } catch { /* sem persistência */ }
+    label();
+  });
+  label();
 }
 
-const REPLAYS_HEAD = '<div class="replays-head label" aria-hidden="true"><span>Horário</span><span>Quadra</span><span>Trecho</span><span>Duração</span><span>Tamanho</span><span>Status</span></div>';
-
-function renderReplays(replays) {
-  const key = JSON.stringify(replays.map((r) => [r.id, r.status, r.id_replay, r.error]));
-  if (key === replaysKey) return;
-  replaysKey = key;
-  const root = $('#replays');
-  const open = new Set([...root.querySelectorAll('details[open]')].map((d) => d.dataset.id));
-  root.innerHTML = replays.length
-    ? REPLAYS_HEAD + replays.map((r) => replayRow(r, open)).join('')
-    : '<p class="empty">Nenhum replay ainda. Use “Gerar replay” numa quadra (o buffer leva cerca de 30 s para encher).</p>';
+function setupEvents() {
+  $('#cams').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action=press]');
+    if (b && !b.disabled) UI.press(b.closest('[data-quadra]').dataset.quadra);
+  });
+  const bind = (sel, key) => $(sel).addEventListener('change', (e) => { UI.filters[key] = e.target.value; UI.limit = Config.replaysPerPage; UI.replaysKey = null; UI.replays(Store.state); });
+  bind('#f-court', 'quadra'); bind('#f-status', 'status'); bind('#f-period', 'periodo');
+  $('#filters').addEventListener('submit', (e) => e.preventDefault());
+  $('#refresh').addEventListener('click', () => { Store.refresh(); UI.render(Store.state); });
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-action]')?.dataset.action;
+    if (a === 'more') { UI.limit += Config.replaysPerPage; UI.replaysKey = null; UI.replays(Store.state); }
+    if (a === 'clear-filters') { UI.filters = { quadra: '', status: '', periodo: 'todos' }; UI.replaysKey = null; UI.replays(Store.state); }
+  });
 }
 
-// Sem o nome, a arena ainda não foi carregada (o agente só o recebe da API ao iniciar).
-function drawArena(st) {
-  const el = $('#arena');
-  arenaKnown = Boolean(st.arena);
-  el.textContent = st.arena || (String(st.estado).startsWith('iniciando') ? 'Identificando a arena…' : 'Arena não identificada');
-  el.classList.toggle('is-placeholder', !st.arena);
+function setupDemo() {
+  const bar = $('#demo-bar');
+  if (!Config.demo) return;
+  bar.hidden = false;
+  document.title = 'Demonstração · ' + document.title;
+  const sel = $('#demo-scenario');
+  sel.innerHTML = Object.entries(DEMO_SCENARIOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  sel.value = DEMO_SCENARIOS[Config.demo] ? Config.demo : 'operacao';
+  Store.source = createDemoSource(sel.value);
+  sel.addEventListener('change', () => {
+    const url = new URL(location.href); url.searchParams.set('demo', sel.value);
+    history.replaceState(null, '', url);
+    UI.msgs = {}; UI.busy = {}; UI.camsKey = null; UI.replaysKey = null;
+    Store.useSource(createDemoSource(sel.value));
+  });
 }
 
-async function refresh() {
-  try {
-    const [st, reps] = await Promise.all([fetch('/api/status').then((r) => r.json()), fetch('/api/replays').then((r) => r.json())]);
-    lastOk = new Date();
-    const agent = describeAgent(st);
-    drawStatus($('#state'), agent.label, agent.status);
-    setBanner(agent.banner);
-    drawArena(st);
-    $('#server').textContent = st.destino || '–';
-    $('#window').textContent = st.clip_seconds != null ? `${st.clip_seconds} s` : '–';
-    $('#disk').textContent = st.disco_livre_mb != null ? `${num(st.disco_livre_mb / 1024)} GB` : '–';
-    $('#version').textContent = st.versao || '–';
-    renderCameras(st.cameras);
-    renderReplays(reps);
-  } catch (e) {
-    if (!arenaKnown) drawArena({});
-    drawStatus($('#state'), 'Agente offline', STATUS.danger);
-    setBanner(offlineBanner(e));
-  }
-}
-
-$('#cams').addEventListener('click', (e) => {
-  const button = e.target.closest('.button');
-  if (button) press(button.closest('[data-quadra]').dataset.quadra);
-});
-
-function labelTheme() {
-  const label = document.documentElement.classList.contains('dark') ? 'Ativar tema claro' : 'Ativar tema escuro';
-  $('#theme').setAttribute('aria-label', label);
-  $('#theme').title = label;
-}
-$('#theme').addEventListener('click', () => {
-  const dark = document.documentElement.classList.toggle('dark');
-  try { localStorage.setItem('repeteco-theme', dark ? 'dark' : 'light'); } catch { /* sem persistência */ }
-  labelTheme();
-});
-labelTheme();
-
-refresh(); setInterval(refresh, 2000);
+setupTheme();
+setupDemo();
+setupEvents();
+Store.subscribe((s) => UI.render(s));
+// A cada segundo: relógio da "última atualização" e mensagens que expiram, sem novo fetch.
+setInterval(() => { UI.expireMessages(); UI.render(Store.state); }, 1000);
+Store.start();
 </script>
 <!-- Fontes da marca embutidas (subconjunto latino, SIL Open Font License 1.1), de @fontsource/poppins
      e @fontsource/geologica: o painel precisa funcionar com o PC da arena sem internet. -->
