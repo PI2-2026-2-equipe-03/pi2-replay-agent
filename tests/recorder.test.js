@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Recorder, describeSource, parseSegName } from '../src/recorder.js';
+import { spawnSync } from 'node:child_process';
+import { Recorder, describeSource, findOverlayFont, overlayFilter, parseSegName } from '../src/recorder.js';
 import { logged, quiet, tmpDir } from './helpers.js';
 
 const logMock = quiet();
@@ -73,4 +74,49 @@ test('removeSegment repassa erros que não são de arquivo em uso', (t) => {
     throw Object.assign(new Error('disco'), { code: 'EIO' });
   });
   assert.throws(() => rec.removeSegment('a.ts'), /disco/);
+});
+
+test('findOverlayFont escolhe a primeira fonte existente por plataforma e devolve null sem nenhuma', () => {
+  const only = (p) => (f) => f === p;
+  assert.equal(findOverlayFont(only('C:/Windows/Fonts/arial.ttf'), { WINDIR: 'C:/Windows' }, 'win32'), 'C:/Windows/Fonts/arial.ttf');
+  assert.equal(findOverlayFont(only('D:/Win/Fonts/segoeui.ttf'), { WINDIR: 'D:/Win' }, 'win32'), 'D:/Win/Fonts/segoeui.ttf');
+  assert.equal(findOverlayFont(only('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'), {}, 'linux'), '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+  assert.equal(findOverlayFont(() => false, {}, 'win32'), null);
+});
+
+test('overlayFilter sempre usa fontfile, com barras e dois-pontos do caminho escapados', () => {
+  const f = overlayFilter('Quadra 1', 'C:\\Windows\\Fonts\\arial.ttf');
+  assert.ok(f.startsWith("drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':"), f);
+  assert.match(f, /text='Quadra 1 {2}%\{localtime\\:%T\}'/);
+});
+
+test('a fonte de teste usa o fontfile no filtro e, sem fonte, não usa drawtext (evita o travamento do fontconfig)', (t) => {
+  const rec = recorder(t);
+  rec.fontFile = 'C:/Windows/Fonts/arial.ttf';
+  rec.overlay = true;
+  const vf = rec.args()[rec.args().indexOf('-vf') + 1];
+  assert.match(vf, /^drawtext=fontfile='C\\:\/Windows\/Fonts\/arial\.ttf':/);
+
+  rec.fontFile = null;
+  rec.overlay = false;
+  assert.ok(!rec.args().includes('-vf'), 'sem fonte não deve haver filtro de texto');
+});
+
+test('o nome da quadra não injeta expansão do drawtext (% é removido)', (t) => {
+  const rec = recorder(t);
+  rec.cam.name = 'Quadra %{pts} 1';
+  rec.fontFile = 'C:/Windows/Fonts/arial.ttf';
+  rec.overlay = true;
+  const vf = rec.args()[rec.args().indexOf('-vf') + 1];
+  assert.ok(!vf.includes('%{pts}'), vf);
+});
+
+test('ffmpeg real: o filtro com fontfile roda sem travar (pula se não houver ffmpeg ou fonte)', (t) => {
+  const font = findOverlayFont();
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const has = spawnSync(ffmpeg, ['-version'], { stdio: 'ignore' }).status === 0;
+  if (!font || !has) return t.skip('sem ffmpeg ou sem fonte conhecida');
+  const r = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10',
+    '-t', '1', '-vf', overlayFilter('Quadra 1', font), '-f', 'null', '-'], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 0, r.stderr);
 });

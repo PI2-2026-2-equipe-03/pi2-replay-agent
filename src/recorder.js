@@ -25,13 +25,36 @@ export function describeSource(src) {
   return src;
 }
 
+/**
+ * Fonte usada no relógio da imagem de teste, ou null se não houver nenhuma conhecida.
+ * O drawtext sem fontfile cai no fontconfig, que no Windows não tem configuração padrão: o ffmpeg
+ * trava (código 3221225477) em vez de avisar. Por isso sempre passamos um arquivo de fonte.
+ */
+export function findOverlayFont(exists = fs.existsSync, env = process.env, platform = process.platform) {
+  const win = env.WINDIR || env.SystemRoot || 'C:/Windows';
+  const candidates = platform === 'win32'
+    ? [`${win}/Fonts/arial.ttf`, `${win}/Fonts/segoeui.ttf`, `${win}/Fonts/tahoma.ttf`]
+    : platform === 'darwin'
+      ? ['/System/Library/Fonts/Supplemental/Arial.ttf', '/Library/Fonts/Arial.ttf']
+      : ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/dejavu/DejaVuSans.ttf', '/usr/share/fonts/TTF/DejaVuSans.ttf'];
+  return candidates.find((f) => exists(f)) ?? null;
+}
+
+/** Filtro drawtext do relógio: barras viram "/" e os ":" do caminho são escapados para o ffmpeg. */
+export function overlayFilter(label, fontFile) {
+  const font = fontFile.replace(/\\/g, '/').replace(/:/g, '\\:');
+  return `drawtext=fontfile='${font}':text='${label}  %{localtime\\:%T}':fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=40:y=40`;
+}
+
 export class Recorder {
   constructor(cfg, cam) {
     this.cfg = cfg;
     this.cam = cam; // { quadra, name, source }
     this.dir = path.join(cfg.data_dir, 'buffer', sanitize(cam.quadra));
     this.logFile = path.join(cfg.data_dir, 'logs', `ffmpeg-${sanitize(cam.quadra)}.log`);
-    this.overlay = true; // relógio na imagem da fonte de teste (desligado se o drawtext falhar)
+    this.fontFile = findOverlayFont();
+    // Relógio na imagem da fonte de teste. Sem fonte conhecida fica desligado, e também se o drawtext falhar.
+    this.overlay = Boolean(this.fontFile);
     this.proc = null;
     this.running = false;
     this.restarts = 0;
@@ -67,8 +90,8 @@ export class Recorder {
     if (src === 'test') {
       a.push('-re', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30');
       if (this.overlay) {
-        const label = this.cam.name.replace(/[:'\\]/g, ' ');
-        a.push('-vf', `drawtext=text='${label}  %{localtime\\:%T}':fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=40:y=40`);
+        const label = this.cam.name.replace(/[:'\\%]/g, ' ');
+        a.push('-vf', overlayFilter(label, this.fontFile));
       }
       a.push(...encode);
     } else if (src.startsWith('file:')) {
