@@ -5,12 +5,20 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 ## [Não lançado]
 
 ### Alterado
-- Painel local refeito com a identidade visual do frontend: logo, cores, fontes e tema claro/escuro, com os dados organizados por hierarquia.
+- Painel local refeito com a identidade visual do frontend (logo, cores, fontes, tema claro/escuro) e pensado para o operador da arena. Continua um arquivo único, `public/index.html`.
+- Aviso no topo da página para cada situação do agente (iniciando, API indisponível, erro ao iniciar, offline), com texto simples e o erro técnico recolhido em "Detalhes técnicos".
+- Cartão da arena com os selos de situação do agente e de conexão com o servidor, e a hora da última atualização na cor do estado. Dados velhos ou sem contato com o agente aparecem esmaecidos e avisados, em vez de parecerem atuais.
+- Cartões das quadras com os estados gravando, parada, inicializando, sem sinal, reconectando e erro. Buffer, reinícios e o erro técnico completo ficam só nos detalhes (com o significado de códigos comuns do ffmpeg). Quando a gravação reinicia sozinha, o cartão diz isso em uma frase.
+- Botão "Gerar replay" com carregamento, sem clique duplo e desabilitado, com explicação, quando não há como gerar (agente não pronto, sem gravação suficiente, sem contato). Respostas do agente viram mensagens amigáveis.
+- Histórico de replays em tabela no desktop e em cartões no mobile, com filtros por quadra, situação e período, botão "Atualizar" e "Mostrar mais". Erros e falhas de envio têm uma frase amigável; o motivo técnico fica nos detalhes.
 - A lista de replays não exibe mais o player, já que os vídeos ficam em um bucket privado.
-- Painel reorganizado para o operador: aviso no topo com explicação simples (detalhes técnicos recolhidos), resumo "tudo certo / precisa de atenção", estados das quadras (gravando, parada, inicializando, sem sinal, reconectando, erro), botão "Gerar replay" que explica quando não está disponível, filtros e paginação nos replays, e aviso quando os dados ficam desatualizados.
 
 ### Adicionado
-- Modo demonstração do painel com dados simulados: abra `http://localhost:8080/?demo=operacao` (ou `problemas`, `iniciando`, `api`, `erro`, `offline`). Nada ali é real. `?intervalo=5` muda o intervalo de atualização (segundos).
+- Modo demonstração do painel com dados simulados: `/?demo=operacao` (ou `problemas`, `iniciando`, `api`, `erro`, `offline`). Nada ali é real. `?intervalo=5` muda o intervalo de atualização, em segundos.
+- `tools/mock-panel.js`: sobe o servidor do painel com um agente de mentira em três cenários (`operacao`, `problemas`, `instavel`), para testar o painel sem câmera nem API.
+
+### Corrigido
+- O relógio da fonte de teste (`test`) travava o ffmpeg no Windows (código 3221225477), porque o `drawtext` sem arquivo de fonte cai no fontconfig, que não tem configuração padrão lá. Agora o filtro usa um arquivo de fonte do sistema e, sem nenhuma fonte conhecida, o relógio fica desligado. Câmeras reais (RTSP ou arquivo) não eram afetadas.
 
 ## [0.7.0] - 2026-12-17
 
