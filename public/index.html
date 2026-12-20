@@ -855,12 +855,13 @@ const UI = {
     this.status($('#link'), agent.link.label, agent.link.status, true);
   },
 
-  fresh(s, stale) {
+  fresh(s, stale, agent) {
     const el = $('#fresh');
     if (!s.lastOk) { el.className = 'freshness'; el.textContent = 'Aguardando a primeira atualização…'; return; }
     const age = Date.now() - s.lastOk;
     const bad = stale || s.error;
-    el.className = `freshness ${bad ? 'is-warning' : 'is-success'}`;
+    // A cor acompanha o estado do agente; dados velhos ou sem contato pesam mais que o estado informado.
+    el.className = `freshness ${s.error ? 'is-danger' : stale ? 'is-warning' : agent.status.tone}`;
     el.textContent = bad
       ? `Dados desatualizados: última atualização às ${fmtTime(s.lastOk)} (há ${elapsed(age)})`
       : `Atualizado às ${fmtTime(s.lastOk)}${age >= 2000 ? ` (há ${elapsed(age)})` : ''}`;
@@ -1050,7 +1051,7 @@ const UI = {
     this.cameras(s, agent, stale || Boolean(s.error));
     this.hero(s, agent);
     this.banner(agent.banner);
-    this.fresh(s, stale);
+    this.fresh(s, stale, agent);
     this.system(s.status);
     this.replays(s);
     $('#refresh').disabled = Boolean(Store.inFlight);
