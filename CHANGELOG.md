@@ -15,7 +15,7 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ### Adicionado
 - Modo demonstração do painel com dados simulados: `/?demo=operacao` (ou `problemas`, `iniciando`, `api`, `erro`, `offline`). Nada ali é real. `?intervalo=5` muda o intervalo de atualização, em segundos.
-- `tools/mock-panel.js`: sobe o servidor do painel com um agente de mentira em três cenários (`operacao`, `problemas`, `instavel`), para testar o painel sem câmera nem API.
+- `npm run mock` (`tools/mock-panel.js`): sobe o servidor do painel com um agente de mentira em três cenários (`operacao`, `problemas`, `instavel`), para testar o painel sem câmera nem API.
 
 ### Corrigido
 - O relógio da fonte de teste (`test`) travava o ffmpeg no Windows (código 3221225477), porque o `drawtext` sem arquivo de fonte cai no fontconfig, que não tem configuração padrão lá. Agora o filtro usa um arquivo de fonte do sistema e, sem nenhuma fonte conhecida, o relógio fica desligado. Câmeras reais (RTSP ou arquivo) não eram afetadas.
