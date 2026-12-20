@@ -250,7 +250,7 @@
   .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--success)); }
 
   /* Quadras */
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 1rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: 1rem; align-items: start; } /* start: expandir os detalhes de um cartão não estica os vizinhos da mesma linha */
   .camera { display: flex; flex-direction: column; gap: 0.875rem; border-top: 4px solid var(--tone); --tone: var(--muted-foreground); }
   .camera.is-attention { background: color-mix(in oklab, var(--tone) 5%, var(--card)); }
   /* O status fica ao lado do nome e só desce quando não couber, com 0,5rem no mínimo entre eles. */
