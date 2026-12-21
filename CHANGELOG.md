@@ -4,6 +4,8 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+## [0.8.0] - 2026-12-21
+
 ### Alterado
 - Painel local refeito com a identidade visual do frontend (logo, cores, fontes, tema claro/escuro) e pensado para o operador da arena. Continua um arquivo único, `public/index.html`.
 - Aviso no topo da página para cada situação do agente (iniciando, API indisponível, erro ao iniciar, offline), com texto simples e o erro técnico recolhido em "Detalhes técnicos".

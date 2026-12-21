@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { startServer } from '../src/server.js';
 import { sleep } from '../src/util.js';
+import { VERSION } from '../src/config.js';
 
 const DEFAULT_PORTS = { operacao: 8091, problemas: 8092, instavel: 8093 };
 const args = process.argv.slice(2);
@@ -132,7 +133,7 @@ const agent = {
     return { code: 202, body: { id: r.id, quadra: cam.quadra, status: r.status, pressed_at: pressedAt.toISOString() } };
   },
   status: () => ({
-    agora: new Date().toISOString(), versao: '0.7.0', estado: agent.state, arena: agent.arena,
+    agora: new Date().toISOString(), versao: VERSION, estado: agent.state, arena: agent.arena,
     destino: 'https://api.repeteco.example', clip_seconds: 30, disco_livre_mb: data.diskMb ?? 187_432, cameras: agent.cams,
   }),
   replays: () => agent.items.map((r) => agent.dto(r)),
