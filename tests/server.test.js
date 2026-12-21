@@ -67,6 +67,14 @@ test('serve o painel na raiz e 404 para rotas desconhecidas', async (t) => {
   assert.equal((await fetch(`${base}/nada`)).status, 404);
 });
 
+test('o painel não tem player e não depende de recursos externos', async (t) => {
+  const html = await (await fetch(`${await serve(t)}/`)).text();
+  // O vídeo fica num bucket privado, e o PC da arena pode estar sem internet (fontes e logo vão embutidas).
+  assert.doesNotMatch(html, /<video/i);
+  assert.doesNotMatch(html, /(?:src|href)=["'](?:https?:)?\/\//i);
+  assert.doesNotMatch(html, /url\(\s*["']?(?:https?:)?\/\//i);
+});
+
 test('erro inesperado no agente vira 500 no formato padrão', async (t) => {
   const base = await serve(t, fakeAgent({ press: () => { throw new Error('quebrou'); } }));
   const res = await fetch(`${base}/api/replay?quadra=1`, { method: 'POST' });

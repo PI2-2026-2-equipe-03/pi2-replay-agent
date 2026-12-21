@@ -43,8 +43,8 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
 | `src/ffmpeg.js` | Execução do `ffmpeg` para tarefas curtas (recorte, miniatura, validação de imagens) |
 | `src/config.js` · `src/log.js` · `src/util.js` | Configuração (e versão, lida do `package.json`), log e utilitários |
-| `public/index.html` | Painel local (http://localhost:8080) |
-| `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`) e prévia visual do replay (`npm run preview:watermark`) |
+| `public/index.html` | Painel local (http://localhost:8080), arquivo único; `?demo=` abre com dados simulados |
+| `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`), prévia visual do replay (`npm run preview:watermark`) e mock do painel (`npm run mock`) |
 | `windows/` | Instalação como tarefa agendada do Windows, atualização automática (`update.ps1`) e `common.ps1`, com o que esses scripts compartilham |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
 | `data/` | Gerado em execução: buffer, clipes, fila, logos e logs |
@@ -118,6 +118,19 @@ Saída esperada:
 ```
 A última linha é a chave do vídeo no R2. O armazenamento é privado: o app obtém o link temporário pelo backend (`GET /api/replays/:id`).
 Para testar sem DVR, cadastre na API câmeras com `identificador = 'test'`.
+
+### Testar só o painel (sem câmera, API ou tag)
+
+O painel é um arquivo único (`public/index.html`), então dá para testar uma branch sem instalar nem publicar tag: faça o checkout da branch e rode `node src\index.js` como acima (a instalação em `C:\ReplayAgent` só muda quando uma tag nova é publicada).
+
+Para ver todos os estados sem agente real, use `npm run mock` (cenário `operacao`) ou escolha o cenário com `npm run mock -- --cenario problemas`:
+```powershell
+npm run mock                              # atalho para o cenário operacao
+node tools\mock-panel.js --cenario operacao     # http://localhost:8091: 3 quadras gravando, clique gera replay
+node tools\mock-panel.js --cenario problemas    # http://localhost:8092: quadras com defeito e replays com erro
+node tools\mock-panel.js --cenario instavel     # http://localhost:8093: o agente alterna entre iniciando, API fora, erro e offline
+```
+Cada cenário usa o servidor real do agente com um agente de mentira (`--port` muda a porta). Também há dados simulados dentro do próprio painel: abra `/?demo=operacao` (ou `problemas`, `iniciando`, `api`, `erro`, `offline`); uma barra amarela avisa que nada ali é real. `?intervalo=5` muda o intervalo de atualização, em segundos.
 
 ## Testes e lint
 
