@@ -10,7 +10,7 @@ export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'
 // Mesmo formato gerado pelo backend: alfabeto de 32 caracteres, sem os ambíguos 0, O, 1 e I.
 const ARENA_CODE = /^ARENA-[2-9A-HJ-NP-Z]{4}$/;
 
-const DEFAULTS = {
+export const DEFAULTS = {
   // Modo API (obrigatório): quadras/câmeras vêm do servidor; replays vão para o banco.
   api_url: 'http://localhost:3000',
   agent_token: '',

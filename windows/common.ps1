@@ -48,11 +48,21 @@ function Barra([int]$pct, [int]$largura = 28) {
   $cheio = Piso ($pct * $largura / 100)
   return ("█" * $cheio) + ("░" * ($largura - $cheio))
 }
+# Janela de progresso (configure.ps1), quando aberta: recebe o andamento a partir do ponto em que
+# ela apareceu ($script:BaseJanela), para a barra começar do zero.
+$script:Janela = $null
+$script:BaseJanela = 0
+function Atualizar-Janela {
+  if (-not $script:Janela) { return }
+  $script:Janela.State.Percent = Piso ((($script:Pct - $script:BaseJanela) * 100) / (100 - $script:BaseJanela))
+  $script:Janela.State.Text = $script:Texto
+}
 function Desenhar {
   $linha = "  {0} {1,3}%  {2}" -f (Barra $script:Pct), $script:Pct, $script:Texto
   if ($linha.Length -gt $script:Largura) { $linha = $linha.Substring(0, $script:Largura) }
   Write-Host ("`r" + $linha.PadRight($script:Largura)) -NoNewline -ForegroundColor Cyan
   $script:BarraVisivel = $true
+  Atualizar-Janela
 }
 function Limpar {
   if ($script:BarraVisivel) {
@@ -83,7 +93,10 @@ function Passo([string]$msg) {
 }
 function Ok([string]$m)    { Log "OK    $m"; Linha "        √ $m" "Green" }
 function Info([string]$m)  { Log "INFO  $m"; Linha "        · $m" "Gray" }
-function Aviso([string]$m) { Log "AVISO $m"; Linha "        ! $m" "Yellow" }
+function Aviso([string]$m) {
+  if ($script:Janela) { $script:Janela.State.Warnings += "• $m`r`n" }
+  Log "AVISO $m"; Linha "        ! $m" "Yellow"
+}
 # $script:Operacao: nome da operação nas mensagens ("Instalação", "Remoção").
 function Falha([string]$m) {
   Log "ERRO  $m"
@@ -93,6 +106,7 @@ function Falha([string]$m) {
   Write-Host "        × $m" -ForegroundColor Red
   Write-Host ""
   Write-Host "  $($script:Operacao) interrompida. Log completo: $($script:LogFile)" -ForegroundColor Red
+  if ($script:Janela) { Complete-ProgressWindow $script:Janela "failed" "$m`r`n`r`nLog completo: $($script:LogFile)" }
   exit 1
 }
 # Fixa a barra em 100% com a mensagem final.
