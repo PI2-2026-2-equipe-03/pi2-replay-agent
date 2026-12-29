@@ -21,7 +21,8 @@ function sanitize(s) {
 }
 
 export function describeSource(src) {
-  if (src.startsWith('rtsp://') && src.includes('@')) return 'rtsp://***@' + src.slice(src.indexOf('@') + 1);
+  // Até o último @ antes do caminho: a própria senha pode ter @.
+  if (src.startsWith('rtsp://')) return src.replace(/^rtsp:\/\/[^/]*@/, 'rtsp://***@');
   return src;
 }
 
