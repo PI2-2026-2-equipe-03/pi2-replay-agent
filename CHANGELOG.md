@@ -4,6 +4,13 @@ Mudanças relevantes do agente de replay, da mais recente para a mais antiga. O 
 
 ## [Não lançado]
 
+### Adicionado
+- Janela de configuração no instalador, que monta o `config.json`, com teste da conexão com a API, busca do DVR na rede e teste de um canal (#28). A instalação mostra uma barra de progresso. Com `-Modo` informado ou PowerShell restrito, vale o `config.json` preenchido à mão.
+
+### Corrigido
+- O instalador usa o `listen_port` do `config.json` no firewall, na verificação e na atualização automática, em vez de sempre 8080.
+- Uma senha do DVR com `@` aparecia em parte no log.
+
 ## [0.8.0] - 2026-12-21
 
 ### Alterado

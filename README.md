@@ -42,9 +42,10 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 | `src/api.js` | Cliente da API Repeteco |
 | `src/server.js` | Servidor HTTP local: endpoint do botão, status e painel |
 | `src/ffmpeg.js` | Execução do `ffmpeg` para tarefas curtas (recorte, miniatura, validação de imagens) |
+| `src/setup.js` | Apoio à janela de configuração: validação, teste da API, busca e teste do DVR |
 | `src/config.js` · `src/log.js` · `src/util.js` | Configuração (e versão, lida do `package.json`), log e utilitários |
 | `public/index.html` | Painel local (http://localhost:8080), arquivo único; `?demo=` abre com dados simulados |
-| `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`), prévia visual do replay (`npm run preview:watermark`) e mock do painel (`npm run mock`) |
+| `tools/` | Ferramentas de desenvolvimento, que não vão para o PC da arena: simulador do botão (`npm run button`), prévia visual do replay (`npm run preview:watermark`), prévia da janela de configuração (`configure-preview.ps1`) e mock do painel (`npm run mock`) |
 | `windows/` | Instalação como tarefa agendada do Windows, atualização automática (`update.ps1`) e `common.ps1`, com o que esses scripts compartilham |
 | `install.cmd` · `uninstall.cmd` | Atalhos de instalação e remoção (duplo clique) |
 | `data/` | Gerado em execução: buffer, clipes, fila, logos e logs |
@@ -56,7 +57,7 @@ Botão ───────►│ clique → recorta 30 s → fila → envio   
 
 ## Configuração (`config.json`)
 
-Copie `config.example.json` para `config.json` e preencha:
+No PC da arena, o instalador abre a [janela de configuração](#janela-de-configuração), que monta o arquivo. Para preencher à mão, copie `config.example.json` para `config.json`:
 
 | Campo | Padrão | Descrição |
 |---|---|---|
@@ -91,6 +92,19 @@ Cada arena tem o próprio token. O backend guarda só o hash dele, por isso o to
 As duas formas recebem o UUID da arena e mostram também o código dela (`arenaCode` na resposta da rota). Copie o token para `agent_token` e o código para `codigo_arena` no `config.json`.
 
 Gerar um token novo desativa os anteriores da arena. Depois disso, atualize o `agent_token` no `config.json` e reinicie o agente.
+
+### Janela de configuração
+
+Aberta pelo `install.cmd` e seguida de uma tela com o progresso da instalação, é um assistente em etapas: **Antes de começar** (o que ter em mãos), **Conta da arena**, **Câmeras (DVR)** e **Revisar e instalar**. Vem preenchida com a configuração instalada (ou com o `config.json` da pasta de origem) e, nesse caso, começa direto na conta. Campos que ela não mostra são mantidos.
+
+- **Testar conexão:** valida o endereço da API, o token e o código da arena (só leitura) e lista as quadras e os canais.
+- **Buscar DVR:** procura na rede local (faixa `/24`) aparelhos que respondem ao ONVIF ou têm a porta RTSP aberta. Não descobre usuário nem senha, e não alcança um DVR em outra sub-rede.
+- **Testar DVR:** lê um quadro do canal informado.
+- **Modelo:** monta o endereço RTSP de DVRs Intelbras/Dahua ou Hikvision; em **Outro**, informe o endereço completo, com `{canal}`.
+
+Para **reconfigurar**, rode o `install.cmd` de novo e escolha **[A]tualizar**. Com `-Modo` informado, a janela não abre. Se o PowerShell estiver em modo restrito (Constrained Language Mode), ela também não abre, e vale o `config.json` preenchido à mão.
+
+Para ver a janela sem instalar nada: `powershell -ExecutionPolicy Bypass -File .\tools\configure-preview.ps1` (o progresso é simulado).
 
 ## Executar localmente (teste)
 
@@ -145,6 +159,7 @@ O CI (`.github/workflows/ci.yml`) roda os testes no Windows e no Linux, com o `f
 Usa o executor de testes nativo do Node (`node:test`), sem dependências, e exige Node 20 ou superior. Os testes ficam em `tests/` e não precisam de API, DVR nem câmeras: `fetch`, `Api` e `Recorder` são substituídos por dublês, e cada teste usa uma pasta temporária própria. Eles cobrem:
 
 - leitura do `config.json` (`codigo_arena`, limites de tempo, campos numéricos, BOM);
+- janela de configuração: gravação do JSON, endereço do DVR (só no Windows), teste da API, busca e teste do DVR;
 - log: rotação por tamanho durante a execução;
 - limite de recortes simultâneos e espaço em disco;
 - cliente da API: formato de erro, token e quais erros são definitivos;
@@ -227,7 +242,7 @@ Gera em `data/preview/`, separado por pasta:
 
 ## Instalar no PC da arena
 
-Com o `config.json` preenchido, dê **duplo clique em `install.cmd`** e confirme o aviso do Windows (UAC). Também é possível rodar manualmente, no PowerShell como Administrador dentro de `pi2-replay-agent`:
+Dê **duplo clique em `install.cmd`**, confirme o aviso do Windows (UAC) e preencha a [janela de configuração](#janela-de-configuração). A permissão de administrador é necessária para iniciar o agente no boot, sem login, e ajustar firewall e energia. Também é possível rodar manualmente, no PowerShell como Administrador dentro de `pi2-replay-agent`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 ```
@@ -238,7 +253,7 @@ O instalador:
 3. Copia o agente para `C:\ReplayAgent` (o `ffmpeg.exe` vai para `C:\ReplayAgent\bin`) e restringe o acesso à pasta a Administradores e SYSTEM: o código roda como SYSTEM e o `config.json` guarda o token e a senha do DVR.
 4. Prepara a [atualização automática](#atualização-automática): instala o Git via `winget`, se faltar, e transforma a pasta num repositório Git na tag da versão instalada.
 5. Desativa a suspensão e a hibernação na tomada.
-6. Libera a porta 8080 no firewall (rede privada), para os botões.
+6. Libera no firewall (rede privada) a porta configurada em `listen_port` (8080 por padrão), para os botões. Depois de mudar a porta, rode o instalador de novo.
 7. Cria a tarefa agendada **ReplayAgent**. Ela roda como SYSTEM ao ligar o PC, sem precisar de login. Uma vigia tenta iniciá-la a cada minuto, o que a relança se o agente cair. Cria também a tarefa **ReplayAgentUpdate**, da atualização automática.
 8. Inicia o agente e mostra o estado das câmeras.
 
