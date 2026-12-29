@@ -5,6 +5,9 @@
 #   powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 #   powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -Modo Atualizar     # sem perguntas
 #
+# Sem -Modo, abre a janela de configuração (configure.ps1), que monta o config.json. A porta usada no
+# firewall e nas tarefas vem do listen_port, a menos que -Porta seja informado.
+#
 # -Modo (quando já existe uma instalação):
 #   Perguntar  (padrão) mostra o que foi encontrado e pergunta o que fazer
 #   Atualizar  substitui o programa e mantém data\ (fila de envios, clipes, logs) e o config.json
@@ -35,7 +38,7 @@ $RegraFirewall = "Repeteco Replay Agent"
 $Inicio = Get-Date
 
 $script:Operacao = "Instalação"
-$script:Total = 9
+$script:Total = 10
 . (Join-Path $PSScriptRoot "common.ps1")
 Iniciar-Log "install"
 
@@ -54,7 +57,12 @@ function Reativar-Tarefas {
   }
   $script:TarefasDesativadas = @()
 }
-function Ao-Falhar { Reativar-Tarefas }
+# config.json montado pela janela fica num temporário (tem token e senha): apagado ao terminar.
+$script:CfgJanela = $null
+function Remover-CfgJanela {
+  if ($script:CfgJanela) { Remove-Item -Force -LiteralPath $script:CfgJanela -ErrorAction SilentlyContinue }
+}
+function Ao-Falhar { Reativar-Tarefas; Remover-CfgJanela }
 
 # Registra uma tarefa agendada a partir do XML em windows\, trocando os marcadores __NOME__.
 function Registrar-Tarefa([string]$nome, [string]$arquivoXml, [hashtable]$valores) {
@@ -175,20 +183,6 @@ if (-not $existe) {
   Ok "Modo: $acao"
 }
 
-# config.json: vem da origem; numa atualização, se a origem não tiver, mantém o que já está instalado.
-$cfgOrigem = Join-Path $Origem "config.json"
-$usarCfgExistente = $false
-if (-not (Test-Path -LiteralPath $cfgOrigem)) {
-  if ($acao -eq "Atualizar" -and $inst.Config) {
-    $usarCfgExistente = $true
-    Ok "config.json: mantendo o que já está em $Destino"
-  } else {
-    Falha "Crie o config.json em $Origem (copie de config.example.json e preencha api_url, agent_token e codigo_arena)."
-  }
-} else {
-  Ok "config.json encontrado"
-}
-
 # 2) Node.js
 Passo "Verificando Node.js"
 $node = Join-Path $env:ProgramFiles "nodejs\node.exe"
@@ -228,7 +222,61 @@ if ($ffmpeg) {
 }
 Log "ffmpeg: $ffmpeg"
 
-# 4) Para o agente (se estiver rodando) e copia os arquivos
+# 4) Configuração: a janela monta o config.json. Sem janela (-Modo informado ou PowerShell
+#    restrito), vale o config.json da origem ou, numa atualização, o já instalado.
+Passo "Configurando o agente"
+$cfgOrigem = Join-Path $Origem "config.json"
+$cfgInstalado = Join-Path $Destino "config.json"
+$usarCfgExistente = $false
+$janelaOk = $false
+if ($Modo -eq "Perguntar") {
+  Progresso 0.3 "aguardando a janela de configuração"
+  $atual = $(if (Test-Path -LiteralPath $cfgInstalado) { $cfgInstalado } else { $cfgOrigem })
+  $script:CfgJanela = Join-Path $env:TEMP "repeteco-config-novo.json"
+  try {
+    . (Join-Path $PSScriptRoot "configure.ps1")
+    $salvou = Show-ConfigForm -Node $node -SetupJs (Join-Path $Origem "src\setup.js") -Ffmpeg $ffmpeg -CurrentFile $atual -OutFile $script:CfgJanela
+    $janelaOk = $true
+  } catch {
+    Aviso "não foi possível abrir a janela de configuração; usando o config.json"
+    Log "janela de configuração: $($_.Exception.Message)"
+  }
+  if ($janelaOk -and -not $salvou) {
+    Remover-CfgJanela
+    Limpar
+    Write-Host ""
+    Write-Host "  Cancelado. O agente não foi alterado." -ForegroundColor Yellow
+    Log "cancelado na janela de configuração"
+    exit 0
+  }
+}
+if ($janelaOk) {
+  # A janela segue aberta, agora com o progresso da instalação.
+  try {
+    $script:BaseJanela = $script:Pct
+    $script:Janela = Start-ProgressWindow
+  } catch { Log "janela de progresso: $($_.Exception.Message)" }
+  $cfgOrigem = $script:CfgJanela
+  Ok "configuração preenchida na janela"
+} elseif (Test-Path -LiteralPath $cfgOrigem) {
+  Ok "config.json encontrado"
+} elseif ($acao -eq "Atualizar" -and $inst.Config) {
+  $usarCfgExistente = $true
+  Ok "config.json: mantendo o que já está em $Destino"
+} else {
+  Falha "Crie o config.json em $Origem (copie de config.example.json e preencha api_url, agent_token e codigo_arena)."
+}
+# Firewall, tarefa de atualização e verificação usam a porta configurada.
+if (-not $PSBoundParameters.ContainsKey("Porta")) {
+  $arquivo = $(if ($usarCfgExistente) { $cfgInstalado } else { $cfgOrigem })
+  try {
+    $p = (Get-Content -Raw -LiteralPath $arquivo -Encoding UTF8 | ConvertFrom-Json).listen_port
+    if ($p) { $Porta = [int]$p }
+  } catch { Aviso "não foi possível ler a porta do config.json; usando $Porta" }
+}
+Log "porta: $Porta"
+
+# 5) Para o agente (se estiver rodando) e copia os arquivos
 Passo "Copiando arquivos para $Destino"
 Progresso 0.05 "encerrando o agente"
 if ($inst.Tarefa) { Desativar-Tarefa $Tarefa }
@@ -280,6 +328,7 @@ try {
 } finally {
   if ($ffmpegTmp) { Remove-Item -Force -LiteralPath $ffmpegTmp -ErrorAction SilentlyContinue }
   if ($cfgTmp) { Remove-Item -Force -LiteralPath $cfgTmp -ErrorAction SilentlyContinue }
+  Remover-CfgJanela
 }
 Ok "arquivos copiados"
 if ($acao -eq "Atualizar") { Info "dados mantidos em $Destino\data (fila de envios, clipes e logs)" }
@@ -292,7 +341,7 @@ $c = Rodar "icacls $Destino (só Administradores e SYSTEM)" { icacls $Destino /i
 if ($c -ne 0) { Falha "não foi possível restringir as permissões de $Destino (veja o log)" }
 Ok "acesso à pasta restrito a Administradores e SYSTEM"
 
-# 5) Atualização automática: Git e repositório na tag da versão instalada
+# 6) Atualização automática: Git e repositório na tag da versão instalada
 Passo "Preparando a atualização automática"
 $git = $null
 $cmdGit = Get-Command git -ErrorAction SilentlyContinue
@@ -313,7 +362,7 @@ if (-not $git) {
   else { Aviso "atualização automática desligada (veja o log); o agente funciona normalmente" }
 }
 
-# 6) Energia: nunca dormir/hibernar na tomada
+# 7) Energia: nunca dormir/hibernar na tomada
 Passo "Ajustando energia (sem suspensão/hibernação)"
 Rodar "powercfg standby-timeout-ac 0" { powercfg /change standby-timeout-ac 0 } | Out-Null
 Progresso 0.25
@@ -324,14 +373,14 @@ Progresso 0.75
 Rodar "powercfg /hibernate off" { powercfg /hibernate off } | Out-Null
 Ok "suspensão, hibernação e desligamento de disco desativados (na tomada)"
 
-# 7) Firewall: botões (ESP32) na rede local
+# 8) Firewall: botões (ESP32) na rede local
 Passo "Liberando a porta $Porta no firewall (rede privada)"
 Rodar "netsh delete rule '$RegraFirewall'" { netsh advfirewall firewall delete rule name="$RegraFirewall" } | Out-Null
 Progresso 0.5
 $c = Rodar "netsh add rule '$RegraFirewall'" { netsh advfirewall firewall add rule name="$RegraFirewall" dir=in action=allow protocol=TCP localport=$Porta profile=private,domain }
 if ($c -ne 0) { Aviso "não foi possível criar a regra de firewall (veja o log)" } else { Ok "regra '$RegraFirewall' criada (TCP $Porta)" }
 
-# 8) Tarefas agendadas: o agente inicia no boot (sem login), como SYSTEM, e é relançado se cair;
+# 9) Tarefas agendadas: o agente inicia no boot (sem login), como SYSTEM, e é relançado se cair;
 #    a atualização automática roda a cada 15 min.
 Passo "Registrando as tarefas agendadas"
 $c = Registrar-Tarefa $Tarefa "ReplayAgent.task.xml" @{ NODE = $node; DIR = $Destino }
@@ -353,7 +402,7 @@ Progresso 0.7
 $c = Rodar "schtasks /Run" { schtasks /Run /TN $Tarefa }
 if ($c -ne 0) { Aviso "não foi possível iniciar a tarefa agora" } else { Ok "agente iniciado" }
 
-# 9) Verificação
+# 10) Verificação
 Passo "Aguardando o agente ficar pronto"
 $ok = $false
 $st = $null
@@ -391,3 +440,7 @@ if ($ok) {
 Write-Host "  Log da instalação: $LogFile" -ForegroundColor DarkGray
 Write-Host "  Lembrete: na BIOS, ative 'Restore on AC Power Loss = Power On'." -ForegroundColor DarkGray
 Write-Host ""
+if ($script:Janela) {
+  if ($ok) { Complete-ProgressWindow $script:Janela "ok" "O agente está funcionando e vai ligar junto com o PC." "http://localhost:$Porta" }
+  else { Complete-ProgressWindow $script:Janela "warning" "O agente ainda não ficou pronto. Veja $Destino\data\logs\agent.log" "http://localhost:$Porta" }
+}
